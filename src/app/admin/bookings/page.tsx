@@ -1,289 +1,419 @@
 'use client';
 
-import React, { useState, useEffect, useMemo } from 'react';
-import Link from 'next/link';
-import { 
-  Calendar, 
-  List, 
-  Search, 
-  Clock, 
-  User, 
-  MapPin, 
-  Filter, 
-  Video, 
-  Plus, 
-  ChevronLeft, 
-  ChevronRight,
-  Eye
-} from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react';
 import { AdminLayout } from '@/components/layout/AdminLayout';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { UserAvatar } from '@/components/ui/UserAvatar';
 import { EmptyState } from '@/components/ui/EmptyState';
-import { useToast } from '@/context/ToastContext';
-import { sessionsService } from '@/lib/api/apiClient';
-import { Booking, BookingStatus } from '@/types';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
+import { ApiError, useAdminApi } from '@/lib/api/apiClient';
+import { formatKolkataRange24 } from '@/lib/datetime/kolkata';
+import {
+  BOOKING_STATUS_LABELS,
+  SUBJECT_LABELS,
+  type AdminBookingItem,
+  type AdminTeacher,
+  type BookingStatus,
+} from '@/types';
+
+const PAGE_LIMIT = 20;
+const BOOKING_STATUSES: BookingStatus[] = [
+  'REQUESTED',
+  'CONFIRMED',
+  'COMPLETED',
+  'CANCELLED',
+];
 
 export default function BookingsPage() {
-  const { showToast } = useToast();
+  const api = useAdminApi();
 
-  const [bookings, setBookings] = useState<Booking[]>([]);
-  const [viewMode, setViewMode] = useState<'list' | 'calendar'>('list');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [bookings, setBookings] = useState<AdminBookingItem[]>([]);
+  const [teachers, setTeachers] = useState<AdminTeacher[]>([]);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const [statusFilter, setStatusFilter] = useState<'all' | BookingStatus>('all');
+  const [teacherFilter, setTeacherFilter] = useState<string>('all');
+  const [fromDayInput, setFromDayInput] = useState('');
+  const [toDayInput, setToDayInput] = useState('');
+  const [appliedFromDay, setAppliedFromDay] = useState('');
+  const [appliedToDay, setAppliedToDay] = useState('');
+  const [dateRangeError, setDateRangeError] = useState<string | null>(null);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const fetchBookingsPage = useCallback(async () => {
+    return api.getBookings({
+      page: currentPage,
+      limit: PAGE_LIMIT,
+      status: statusFilter === 'all' ? undefined : statusFilter,
+      teacherId: teacherFilter === 'all' ? undefined : teacherFilter,
+      fromDay: appliedFromDay || undefined,
+      toDay: appliedToDay || undefined,
+    });
+  }, [api, currentPage, statusFilter, teacherFilter, appliedFromDay, appliedToDay]);
+
+  const loadBookings = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetchBookingsPage();
+      setBookings(res.items);
+      setTotal(res.total);
+      setTotalPages(Math.max(1, res.totalPages));
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.message : 'Failed to load bookings.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchBookingsPage]);
 
   useEffect(() => {
-    loadBookings();
-  }, []);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await api.getTeachers({ page: 1, limit: 100 });
+        if (!cancelled) {
+          setTeachers(res.items);
+        }
+      } catch {
+        // Teacher filter list is optional helper data; bookings table surfaces page errors cleanly
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api]);
 
-  const loadBookings = async () => {
-    try {
-      const data = await sessionsService.getBookings();
-      setBookings(data);
-    } catch {
-      showToast({ type: 'error', title: 'Could not load bookings' });
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchBookingsPage();
+        if (cancelled) return;
+        setBookings(res.items);
+        setTotal(res.total);
+        setTotalPages(Math.max(1, res.totalPages));
+        setErrorMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        setErrorMessage(
+          err instanceof ApiError ? err.message : 'Failed to load bookings.'
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchBookingsPage]);
+
+  const handleDateFilterSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (fromDayInput && toDayInput && fromDayInput > toDayInput) {
+      setDateRangeError('Start date must be on or before end date.');
+      return;
     }
+    setDateRangeError(null);
+    setIsLoading(true);
+    setCurrentPage(1);
+    setAppliedFromDay(fromDayInput);
+    setAppliedToDay(toDayInput);
   };
 
-  const filteredBookings = useMemo(() => {
-    return bookings.filter((b) => {
-      const matchesSearch =
-        b.studentName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        b.teacherName.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        b.subject.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesStatus = statusFilter === 'all' || b.status === statusFilter;
-      return matchesSearch && matchesStatus;
-    });
-  }, [bookings, searchQuery, statusFilter]);
+  const handleResetFilters = () => {
+    setDateRangeError(null);
+    setIsLoading(true);
+    setStatusFilter('all');
+    setTeacherFilter('all');
+    setFromDayInput('');
+    setToDayInput('');
+    setAppliedFromDay('');
+    setAppliedToDay('');
+    setCurrentPage(1);
+  };
 
-  // Days for the realistic Calendar grid demo
-  const daysOfWeek = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const calendarDays = [
-    { day: 1, inMonth: true },
-    { day: 2, inMonth: true },
-    { day: 3, inMonth: true },
-    { day: 4, inMonth: true, hasBooking: true, bookingText: 'Sara J. (Rescheduled)' },
-    { day: 5, inMonth: true, hasBooking: true, bookingText: 'Noah T. (Completed)' },
-    { day: 6, inMonth: true },
-    { day: 7, inMonth: true, hasBooking: true, isToday: true, bookingText: 'Aisha R. @ 10:00 AM' },
-    { day: 8, inMonth: true, hasBooking: true, bookingText: 'Arjun N. @ 11:00 AM' },
-    { day: 9, inMonth: true },
-    { day: 10, inMonth: true },
-    { day: 11, inMonth: true },
-    { day: 12, inMonth: true },
-    { day: 13, inMonth: true },
-    { day: 14, inMonth: true },
-  ];
+  const hasActiveFilters =
+    statusFilter !== 'all' ||
+    teacherFilter !== 'all' ||
+    Boolean(appliedFromDay) ||
+    Boolean(appliedToDay);
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
-        <Breadcrumbs items={[{ label: 'Bookings' }]} />
-
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div>
-            <h1 className="text-2xl sm:text-3xl font-black text-[#3C3C3C] tracking-tight">
-              Session Bookings
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-              One-on-one virtual classroom and clinic appointments between students and certified teachers.
-            </p>
-          </div>
-
-          {/* View Toggle */}
-          <div className="flex items-center gap-2">
-            <div className="bg-slate-200/80 p-1 rounded-2xl flex items-center gap-1 border border-slate-300">
-              <button
-                onClick={() => setViewMode('list')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'list'
-                    ? 'bg-white text-[#3C3C3C] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <List className="w-3.5 h-3.5" />
-                <span>List View</span>
-              </button>
-              <button
-                onClick={() => setViewMode('calendar')}
-                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                  viewMode === 'calendar'
-                    ? 'bg-white text-[#3C3C3C] shadow-xs'
-                    : 'text-slate-600 hover:text-slate-900'
-                }`}
-              >
-                <Calendar className="w-3.5 h-3.5" />
-                <span>Calendar View</span>
-              </button>
+      <div className="space-y-5">
+        <div className="space-y-2">
+          <Breadcrumbs items={[{ label: 'Bookings' }]} />
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+            <div>
+              <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+                Bookings
+              </h1>
+              <p className="text-xs sm:text-sm text-text-muted font-normal mt-0.5">
+                Read-only tutoring booking log in 24-hour Asia/Kolkata time.
+              </p>
             </div>
+
+            <span className="text-xs font-medium px-3.5 py-1.5 rounded-full bg-surface border border-border-subtle text-ink w-max tabular-nums">
+              {total.toLocaleString()} total bookings
+            </span>
           </div>
         </div>
 
         {/* Filter Bar */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="relative flex-1 w-full sm:max-w-md">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
-              <Search className="w-4 h-4" />
-            </div>
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search by student, teacher, or subject..."
-              className="w-full pl-10 pr-4 py-2 bg-slate-50 border-2 border-slate-200 rounded-xl text-xs font-semibold text-[#3C3C3C] focus:bg-white focus:border-[#1CB0F6]"
-            />
-          </div>
-
-          <div className="w-full sm:w-auto">
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full sm:w-48 px-3 py-2 bg-slate-50 border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-700 focus:bg-white focus:border-[#1CB0F6]"
-            >
-              <option value="all">All Bookings</option>
-              <option value="upcoming">Upcoming</option>
-              <option value="completed">Completed</option>
-              <option value="cancelled">Cancelled</option>
-              <option value="rescheduled">Rescheduled</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Calendar View */}
-        {viewMode === 'calendar' ? (
-          <div className="bg-white rounded-3xl border-2 border-slate-200 border-b-4 border-b-slate-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="text-lg font-extrabold text-[#3C3C3C]">September 2026</h3>
-              <div className="flex items-center gap-1">
-                <button className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"><ChevronLeft className="w-4 h-4" /></button>
-                <button className="p-1.5 rounded-lg border border-slate-200 hover:bg-slate-100"><ChevronRight className="w-4 h-4" /></button>
-              </div>
+        <form onSubmit={handleDateFilterSubmit} className="ref-card p-4 sm:p-5 space-y-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+            <div>
+              <label htmlFor="bookings-status-filter" className="block text-[11px] font-normal text-text-muted mb-1">
+                Status
+              </label>
+              <select
+                id="bookings-status-filter"
+                value={statusFilter}
+                onChange={(e) => {
+                  setIsLoading(true);
+                  setStatusFilter(e.target.value as 'all' | BookingStatus);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3.5 py-2.5 ref-input text-xs"
+              >
+                <option value="all">All Statuses</option>
+                {BOOKING_STATUSES.map((status) => (
+                  <option key={status} value={status}>
+                    {BOOKING_STATUS_LABELS[status]}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            <div className="grid grid-cols-7 gap-2">
-              {daysOfWeek.map((d) => (
-                <div key={d} className="text-center font-extrabold text-xs text-slate-400 py-1">
-                  {d}
-                </div>
-              ))}
-
-              {calendarDays.map((c, i) => (
-                <div
-                  key={i}
-                  className={`min-h-[90px] p-2 rounded-2xl border-2 transition-colors flex flex-col justify-between ${
-                    c.isToday
-                      ? 'bg-sky-50 border-[#1CB0F6]'
-                      : 'bg-slate-50/50 border-slate-200/80 hover:bg-white'
-                  }`}
-                >
-                  <span className={`text-xs font-black ${c.isToday ? 'text-[#1CB0F6]' : 'text-slate-700'}`}>
-                    {c.day}
-                  </span>
-                  {c.hasBooking && (
-                    <div className="p-1.5 bg-[#58CC02] text-white rounded-xl text-[10px] font-extrabold shadow-xs line-clamp-2">
-                      {c.bookingText}
-                    </div>
-                  )}
-                </div>
-              ))}
+            <div>
+              <label htmlFor="bookings-teacher-filter" className="block text-[11px] font-normal text-text-muted mb-1">
+                Teacher
+              </label>
+              <select
+                id="bookings-teacher-filter"
+                value={teacherFilter}
+                onChange={(e) => {
+                  setIsLoading(true);
+                  setTeacherFilter(e.target.value);
+                  setCurrentPage(1);
+                }}
+                className="w-full px-3.5 py-2.5 ref-input text-xs"
+              >
+                <option value="all">All Teachers</option>
+                {teachers.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>
+                    {teacher.name || teacher.email}
+                  </option>
+                ))}
+              </select>
             </div>
-          </div>
-        ) : (
-          /* List View */
-          <div className="bg-white rounded-3xl border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm overflow-hidden">
-            {filteredBookings.length === 0 ? (
-              <EmptyState
-                variant="search"
-                title="No bookings found"
-                description="Try another search query or status filter."
+
+            <div>
+              <label htmlFor="bookings-from-day" className="block text-[11px] font-normal text-text-muted mb-1">
+                From day
+              </label>
+              <input
+                id="bookings-from-day"
+                type="date"
+                value={fromDayInput}
+                onChange={(e) => {
+                  setFromDayInput(e.target.value);
+                  if (dateRangeError) setDateRangeError(null);
+                }}
+                className="w-full px-3.5 py-2.5 ref-input text-xs"
               />
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead>
-                    <tr className="bg-slate-50/80 border-b-2 border-slate-100 text-slate-500 font-extrabold uppercase tracking-wider">
-                      <th className="py-3.5 px-5">Student</th>
-                      <th className="py-3.5 px-3">Teacher</th>
-                      <th className="py-3.5 px-3">Subject</th>
-                      <th className="py-3.5 px-3">Date & Time</th>
-                      <th className="py-3.5 px-3">Duration</th>
-                      <th className="py-3.5 px-3">Location</th>
-                      <th className="py-3.5 px-3">Status</th>
-                      <th className="py-3.5 px-5 text-right">Details</th>
+            </div>
+
+            <div>
+              <label htmlFor="bookings-to-day" className="block text-[11px] font-normal text-text-muted mb-1">
+                To day
+              </label>
+              <input
+                id="bookings-to-day"
+                type="date"
+                value={toDayInput}
+                onChange={(e) => {
+                  setToDayInput(e.target.value);
+                  if (dateRangeError) setDateRangeError(null);
+                }}
+                className="w-full px-3.5 py-2.5 ref-input text-xs"
+              />
+            </div>
+
+            <div className="flex items-end gap-2">
+              <button
+                type="submit"
+                className="flex-1 ref-btn-primary px-4 py-2.5 text-xs"
+              >
+                Apply
+              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="ref-btn-secondary px-4 py-2.5 text-xs"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+          </div>
+
+          {dateRangeError && (
+            <p role="alert" className="text-xs text-danger-text font-normal">
+              {dateRangeError}
+            </p>
+          )}
+        </form>
+
+        {/* Bookings Table */}
+        {isLoading ? (
+          <LoadingSkeleton type="table" rows={6} />
+        ) : errorMessage ? (
+          <EmptyState
+            variant="error"
+            title="Could not load bookings"
+            description={errorMessage}
+            actionText="Retry"
+            onAction={() => void loadBookings()}
+          />
+        ) : bookings.length === 0 ? (
+          <EmptyState
+            icon={Calendar}
+            variant={hasActiveFilters ? 'search' : 'default'}
+            title="No bookings found"
+            description={
+              hasActiveFilters
+                ? 'No tutoring bookings match the selected filters.'
+                : 'No tutoring bookings have been scheduled yet.'
+            }
+            actionText={hasActiveFilters ? 'Reset Filters' : undefined}
+            onAction={hasActiveFilters ? handleResetFilters : undefined}
+          />
+        ) : (
+          <div className="ref-table-wrap">
+            <div className="overflow-x-auto max-h-[620px]">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="ref-thead-row ref-thead-sticky font-normal">
+                    <th className="py-3.5 px-5 font-normal">Teacher</th>
+                    <th className="py-3.5 px-3 font-normal">Student</th>
+                    <th className="py-3.5 px-3 font-normal">Day</th>
+                    <th className="py-3.5 px-3 font-normal">Time (Asia/Kolkata)</th>
+                    <th className="py-3.5 px-3 font-normal">Subject</th>
+                    <th className="py-3.5 px-5 font-normal">Status</th>
+                  </tr>
+                </thead>
+                <tbody className="font-normal">
+                  {bookings.map((item) => (
+                    <tr key={item.id} className="ref-tr">
+                      <td className="py-4 px-5">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar
+                            name={item.teacher.name || item.teacher.email}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-medium text-sm text-ink block truncate">
+                              {item.teacher.name || 'Unnamed Teacher'}
+                            </span>
+                            <span className="text-[11px] text-text-muted block truncate">
+                              {item.teacher.email}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-3">
+                        <div className="flex items-center gap-3">
+                          <UserAvatar
+                            name={item.student.name || item.student.email}
+                            size="sm"
+                          />
+                          <div className="min-w-0">
+                            <span className="font-medium text-sm text-ink block truncate">
+                              {item.student.name || 'Unnamed Learner'}
+                            </span>
+                            <span className="text-[11px] text-text-muted block truncate">
+                              {item.student.email}
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
+                      <td className="py-4 px-3 font-medium text-ink tabular-nums whitespace-nowrap">
+                        {item.day}
+                      </td>
+
+                      <td className="py-4 px-3 text-ink tabular-nums whitespace-nowrap">
+                        {formatKolkataRange24(
+                          item.scheduledStart,
+                          item.scheduledEnd,
+                          item.startTime,
+                          item.endTime
+                        )}
+                      </td>
+
+                      <td className="py-4 px-3">
+                        <span className="px-2.5 py-0.5 rounded-full bg-surface-subtle border border-border-subtle text-ink font-medium text-[11px]">
+                          {SUBJECT_LABELS[item.subject] || item.subject}
+                        </span>
+                      </td>
+
+                      <td className="py-4 px-5">
+                        <StatusBadge status={item.status} size="sm" />
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 font-medium">
-                    {filteredBookings.map((b) => (
-                      <tr key={b.id} className="hover:bg-slate-50/70 transition-colors">
-                        {/* Student */}
-                        <td className="py-4 px-5">
-                          <div className="flex items-center gap-2.5">
-                            <UserAvatar name={b.studentName} src={b.studentAvatar} size="sm" />
-                            <span className="font-extrabold text-sm text-[#3C3C3C]">{b.studentName}</span>
-                          </div>
-                        </td>
+                  ))}
+                </tbody>
+              </table>
+            </div>
 
-                        {/* Teacher */}
-                        <td className="py-4 px-3">
-                          <div className="flex items-center gap-2.5">
-                            <UserAvatar name={b.teacherName} src={b.teacherAvatar} size="sm" />
-                            <span className="font-extrabold text-slate-700">{b.teacherName}</span>
-                          </div>
-                        </td>
+            <div className="p-4 bg-surface-subtle border-t border-divider flex items-center justify-between text-xs font-normal text-text-muted">
+              <span>
+                Showing {bookings.length} of {total} bookings
+              </span>
 
-                        {/* Subject */}
-                        <td className="py-4 px-3">
-                          <span className="font-bold px-2 py-0.5 rounded-md bg-slate-100 text-slate-700">
-                            {b.subject}
-                          </span>
-                        </td>
-
-                        {/* Date & Time */}
-                        <td className="py-4 px-3">
-                          <span className="font-bold text-slate-800 block">{b.date}</span>
-                          <span className="text-[11px] text-slate-400 font-semibold">{b.time}</span>
-                        </td>
-
-                        {/* Duration */}
-                        <td className="py-4 px-3 font-bold text-slate-600">
-                          {b.durationMinutes} mins
-                        </td>
-
-                        {/* Location */}
-                        <td className="py-4 px-3 text-slate-500 font-medium">
-                          <span className="flex items-center gap-1">
-                            <Video className="w-3.5 h-3.5 text-[#1CB0F6]" />
-                            {b.location}
-                          </span>
-                        </td>
-
-                        {/* Status */}
-                        <td className="py-4 px-3">
-                          <StatusBadge status={b.status} size="sm" />
-                        </td>
-
-                        {/* Details */}
-                        <td className="py-4 px-5 text-right">
-                          <button
-                            onClick={() => {
-                              showToast({
-                                type: 'info',
-                                title: `Booking Details: ${b.studentName}`,
-                                message: b.notes || 'No clinical notes attached.',
-                              });
-                            }}
-                            className="btn-tactile-white px-2.5 py-1.5 rounded-xl text-xs font-bold"
-                          >
-                            Notes
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLoading(true);
+                    setCurrentPage((p) => Math.max(1, p - 1));
+                  }}
+                  disabled={currentPage <= 1}
+                  aria-label="Previous page"
+                  className="ref-btn-secondary p-2"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <span className="text-ink font-medium px-2 tabular-nums">
+                  Page {currentPage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsLoading(true);
+                    setCurrentPage((p) => Math.min(totalPages, p + 1));
+                  }}
+                  disabled={currentPage >= totalPages}
+                  aria-label="Next page"
+                  className="ref-btn-secondary p-2"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
-            )}
+            </div>
           </div>
         )}
       </div>

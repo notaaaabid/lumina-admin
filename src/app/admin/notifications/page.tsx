@@ -1,222 +1,360 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
-import { 
-  Bell, 
-  Check, 
-  CheckCheck, 
-  Filter, 
-  Sparkles, 
-  Award, 
-  MessageSquare, 
-  Calendar, 
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Check,
+  CheckCheck,
+  Sparkles,
+  Award,
+  MessageSquare,
+  Calendar,
   ShieldAlert,
-  ArrowRight,
-  Send
+  ClipboardCheck,
+  Trash2
 } from 'lucide-react';
-import { AdminLayout } from '@/components/layout/AdminLayout';
+import { AdminLayout, useAdminCounts } from '@/components/layout/AdminLayout';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
-import { StatusBadge } from '@/components/ui/StatusBadge';
+import { ConfirmationModal } from '@/components/ui/ConfirmationModal';
 import { EmptyState } from '@/components/ui/EmptyState';
+import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { useToast } from '@/context/ToastContext';
-import { notificationsService } from '@/lib/api/apiClient';
-import { NotificationItem, NotificationCategory } from '@/types';
+import { ApiError, useAdminApi } from '@/lib/api/apiClient';
+import type { NotificationItem, NotificationType } from '@/types';
+
+const PAGE_LIMIT = 20;
 
 export default function NotificationsPage() {
+  const api = useAdminApi();
   const { showToast } = useToast();
+  const { unreadNotificationsCount, refreshCounts } = useAdminCounts();
 
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
+  const [unreadOnly, setUnreadOnly] = useState(false);
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+
+  const [isLoading, setIsLoading] = useState(true);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [notifToDelete, setNotifToDelete] = useState<NotificationItem | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const fetchNotificationsPage = useCallback(async () => {
+    return api.getNotifications({
+      unread: unreadOnly ? true : undefined,
+      limit: PAGE_LIMIT,
+    });
+  }, [api, unreadOnly]);
+
+  const loadNotifications = useCallback(async () => {
+    setIsLoading(true);
+    setErrorMessage(null);
+    try {
+      const res = await fetchNotificationsPage();
+      setNotifications(res.items);
+      setNextCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      setErrorMessage(
+        err instanceof ApiError ? err.message : 'Failed to load notifications.'
+      );
+    } finally {
+      setIsLoading(false);
+    }
+  }, [fetchNotificationsPage]);
 
   useEffect(() => {
-    loadNotifs();
-  }, []);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchNotificationsPage();
+        if (cancelled) return;
+        setNotifications(res.items);
+        setNextCursor(res.nextCursor);
+        setHasMore(res.hasMore);
+        setErrorMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        setErrorMessage(
+          err instanceof ApiError ? err.message : 'Failed to load notifications.'
+        );
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchNotificationsPage]);
 
-  const loadNotifs = async () => {
+  const handleLoadMore = async () => {
+    if (!nextCursor) return;
+    setIsLoadingMore(true);
     try {
-      const data = await notificationsService.getAll();
-      setNotifications(data);
-    } catch {
-      showToast({ type: 'error', title: 'Failed to load notifications' });
+      const res = await api.getNotifications({
+        unread: unreadOnly ? true : undefined,
+        limit: PAGE_LIMIT,
+        cursor: nextCursor,
+      });
+      setNotifications((prev) => [...prev, ...res.items]);
+      setNextCursor(res.nextCursor);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Could not load more notifications',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
+    } finally {
+      setIsLoadingMore(false);
     }
   };
 
   const handleMarkAsRead = async (id: string) => {
-    await notificationsService.markAsRead(id);
-    setNotifications((prev) =>
-      prev.map((n) => (n.id === id ? { ...n, status: 'read' } : n))
-    );
-  };
-
-  const handleMarkAllAsRead = async () => {
-    await notificationsService.markAllAsRead();
-    setNotifications((prev) => prev.map((n) => ({ ...n, status: 'read' })));
-    showToast({
-      type: 'success',
-      title: 'All Marked as Read',
-      message: 'All notifications have been updated to read status.',
-    });
-  };
-
-  const getCategoryIcon = (cat: NotificationCategory) => {
-    switch (cat) {
-      case 'Teacher Approvals':
-        return <Award className="w-4 h-4 text-[#FF9600]" />;
-      case 'Session Reminders':
-        return <Calendar className="w-4 h-4 text-[#1CB0F6]" />;
-      case 'Feedback':
-        return <MessageSquare className="w-4 h-4 text-[#CE82FF]" />;
-      case 'Achievements':
-        return <Sparkles className="w-4 h-4 text-[#58CC02]" />;
-      case 'System Notifications':
-      default:
-        return <ShieldAlert className="w-4 h-4 text-slate-500" />;
+    try {
+      const updated = await api.markNotificationRead(id);
+      setNotifications((prev) =>
+        unreadOnly
+          ? prev.filter((n) => n.id !== id)
+          : prev.map((n) => (n.id === id ? updated : n))
+      );
+      await refreshCounts();
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Failed to mark as read',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
     }
   };
 
-  const filteredNotifs = notifications.filter((n) => {
-    const matchesCat = selectedCategory === 'all' || n.category === selectedCategory;
-    const matchesStat = statusFilter === 'all' || n.status === statusFilter;
-    return matchesCat && matchesStat;
-  });
+  const handleMarkAllAsRead = async () => {
+    try {
+      const res = await api.markAllNotificationsRead();
+      showToast({
+        type: 'success',
+        title: 'All Marked as Read',
+        message: `${res.updatedCount} notification(s) marked as read.`,
+      });
+      await Promise.all([loadNotifications(), refreshCounts()]);
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Failed to mark all read',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
+    }
+  };
 
-  const unreadCount = notifications.filter((n) => n.status === 'unread').length;
+  const handleDeleteConfirm = async () => {
+    if (!notifToDelete) return;
+    setIsDeleting(true);
+    try {
+      await api.deleteNotification(notifToDelete.id);
+      setNotifications((prev) => prev.filter((n) => n.id !== notifToDelete.id));
+      showToast({
+        type: 'success',
+        title: 'Notification Deleted',
+      });
+      setNotifToDelete(null);
+      await refreshCounts();
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Failed to delete notification',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
+  const getTypeIcon = (type: NotificationType) => {
+    switch (type) {
+      case 'ASSIGNMENT':
+        return { bg: 'bg-warning-light text-warning-text border border-warning-border', icon: <ClipboardCheck className="w-4 h-4" strokeWidth={1.6} /> };
+      case 'SESSION':
+        return { bg: 'bg-surface-subtle text-ink border border-border-subtle', icon: <Calendar className="w-4 h-4" strokeWidth={1.6} /> };
+      case 'MESSAGE':
+        return { bg: 'bg-neutral-light text-neutral-text border border-neutral-border', icon: <MessageSquare className="w-4 h-4" strokeWidth={1.6} /> };
+      case 'ACHIEVEMENT':
+        return { bg: 'bg-success-light text-success-text border border-success-border', icon: <Award className="w-4 h-4" strokeWidth={1.6} /> };
+      case 'XP':
+        return { bg: 'bg-accent text-ink border border-accent-border', icon: <Sparkles className="w-4 h-4" strokeWidth={1.6} /> };
+      case 'SYSTEM':
+      default:
+        return { bg: 'bg-surface-subtle text-ink border border-border-subtle', icon: <ShieldAlert className="w-4 h-4" strokeWidth={1.6} /> };
+    }
+  };
 
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <Breadcrumbs items={[{ label: 'Notifications' }]} />
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-2xl sm:text-3xl font-black text-[#3C3C3C] tracking-tight">
-                System Notifications
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+                Notifications
               </h1>
-              {unreadCount > 0 && (
-                <span className="text-xs font-black px-2.5 py-1 rounded-full bg-[#1CB0F6] text-white">
-                  {unreadCount} Unread
+              {unreadNotificationsCount > 0 && (
+                <span className="text-xs font-medium px-3 py-0.5 rounded-full bg-accent text-ink border border-accent-border tabular-nums">
+                  {unreadNotificationsCount} unread
                 </span>
               )}
             </div>
-            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
-              Live operational alerts, teacher approvals, clinical feedback, and student achievement milestones.
+            <p className="text-xs sm:text-sm text-text-muted font-normal mt-0.5">
+              Account notifications from the Lumina backend.
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={handleMarkAllAsRead}
-              className="btn-tactile-white px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 cursor-pointer"
-            >
-              <CheckCheck className="w-4 h-4 text-[#58CC02]" />
-              <span>Mark All Read</span>
-            </button>
-          </div>
+          <button
+            onClick={() => void handleMarkAllAsRead()}
+            disabled={unreadNotificationsCount === 0}
+            className="ref-btn-secondary px-4 py-2.5 text-xs sm:text-sm flex items-center gap-2 w-max"
+          >
+            <CheckCheck className="w-4 h-4 text-success-dot" strokeWidth={1.6} />
+            <span>Mark All Read</span>
+          </button>
         </div>
 
-        {/* Filters */}
-        <div className="bg-white p-4 sm:p-5 rounded-3xl border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-bold text-slate-500">Categories:</span>
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-700"
-            >
-              <option value="all">All Categories</option>
-              <option value="Teacher Approvals">Teacher Approvals</option>
-              <option value="Session Reminders">Session Reminders</option>
-              <option value="Feedback">Feedback & Reviews</option>
-              <option value="Achievements">Learner Achievements</option>
-              <option value="System Notifications">System & Security</option>
-            </select>
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto">
-            <span className="text-xs font-bold text-slate-500">Filter Status:</span>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 bg-slate-50 border-2 border-slate-200 rounded-xl text-xs font-bold text-slate-700"
-            >
-              <option value="all">All Statuses</option>
-              <option value="unread">Unread Only</option>
-              <option value="read">Read Only</option>
-            </select>
-          </div>
+        {/* Filter Bar */}
+        <div className="inline-flex items-center gap-1 p-1 rounded-full bg-surface-subtle border border-border-subtle">
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              setUnreadOnly(false);
+            }}
+            className={`px-4 py-2 rounded-full text-xs transition-colors cursor-pointer ${
+              !unreadOnly
+                ? 'bg-ink text-text-inverse font-medium'
+                : 'text-text-muted hover:text-ink font-normal'
+            }`}
+          >
+            All Notifications
+          </button>
+          <button
+            onClick={() => {
+              setIsLoading(true);
+              setUnreadOnly(true);
+            }}
+            className={`px-4 py-2 rounded-full text-xs transition-colors cursor-pointer ${
+              unreadOnly
+                ? 'bg-ink text-text-inverse font-medium'
+                : 'text-text-muted hover:text-ink font-normal'
+            }`}
+          >
+            Unread Only
+          </button>
         </div>
 
         {/* Notifications List */}
-        <div className="space-y-3">
-          {filteredNotifs.length === 0 ? (
-            <EmptyState
-              title="No notifications"
-              description="No alerts match the selected category or read status."
-            />
-          ) : (
-            filteredNotifs.map((n) => (
-              <div
-                key={n.id}
-                className={`p-4 sm:p-5 rounded-3xl border-2 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
-                  n.status === 'unread'
-                    ? 'bg-white border-[#1CB0F6]/40 border-b-4 border-b-[#1CB0F6] shadow-sm'
-                    : 'bg-white/80 border-slate-200 opacity-80 hover:opacity-100'
-                }`}
-              >
-                <div className="flex items-start gap-3.5">
-                  <div className="w-10 h-10 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center shrink-0 mt-0.5">
-                    {getCategoryIcon(n.category)}
-                  </div>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h4 className="text-sm font-extrabold text-[#3C3C3C]">{n.title}</h4>
-                      {n.status === 'unread' && (
-                        <span className="w-2 h-2 rounded-full bg-[#1CB0F6]" />
-                      )}
+        {isLoading ? (
+          <LoadingSkeleton type="table" rows={5} />
+        ) : errorMessage ? (
+          <EmptyState
+            variant="error"
+            title="Could not load notifications"
+            description={errorMessage}
+            actionText="Retry"
+            onAction={() => void loadNotifications()}
+          />
+        ) : notifications.length === 0 ? (
+          <EmptyState
+            title="No notifications"
+            description={unreadOnly ? 'You have no unread notifications.' : 'No notifications found.'}
+          />
+        ) : (
+          <div className="space-y-3">
+            {notifications.map((n) => {
+              const iconCfg = getTypeIcon(n.type);
+              const isUnread = !n.readAt;
+              return (
+                <div
+                  key={n.id}
+                  className={`p-5 rounded-[20px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-4 ${
+                    isUnread
+                      ? 'bg-surface border-border-strong shadow-[var(--shadow-card)]'
+                      : 'bg-surface/85 border-border-subtle'
+                  }`}
+                >
+                  <div className="flex items-start gap-3.5">
+                    <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${iconCfg.bg}`}>
+                      {iconCfg.icon}
                     </div>
-                    <p className="text-xs text-slate-600 font-medium mt-0.5 leading-relaxed">
-                      {n.message}
-                    </p>
-                    <div className="flex items-center gap-3 text-[11px] text-slate-400 font-bold mt-1.5">
-                      <span>{n.category}</span>
-                      <span>•</span>
-                      <span>Recipient: {n.recipientRole}</span>
-                      <span>•</span>
-                      <span>{n.date}</span>
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-sm font-medium text-ink">{n.title}</h3>
+                        {isUnread && (
+                          <span className="w-2 h-2 rounded-full bg-ink" />
+                        )}
+                      </div>
+                      <p className="text-xs text-text-muted font-normal mt-0.5 leading-relaxed">
+                        {n.body}
+                      </p>
+                      <div className="flex items-center gap-2.5 text-[11px] text-text-muted font-normal mt-1.5 flex-wrap">
+                        <span>{n.type}</span>
+                        <span>•</span>
+                        <span>{n.day} • {n.createdAt}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
 
-                <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
-                  {n.actionUrl && (
-                    <Link
-                      href={n.actionUrl}
-                      onClick={() => handleMarkAsRead(n.id)}
-                      className="btn-tactile-white px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1"
-                    >
-                      <span>Take Action</span>
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
-                  )}
+                  <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
+                    {isUnread && (
+                      <button
+                        onClick={() => void handleMarkAsRead(n.id)}
+                        className="ref-btn-secondary px-3 py-1.5 text-xs flex items-center gap-1"
+                        title="Mark as read"
+                      >
+                        <Check className="w-3.5 h-3.5" strokeWidth={1.6} />
+                        <span>Mark Read</span>
+                      </button>
+                    )}
 
-                  {n.status === 'unread' && (
                     <button
-                      onClick={() => handleMarkAsRead(n.id)}
-                      className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-500 transition-colors"
-                      title="Mark as read"
+                      onClick={() => setNotifToDelete(n)}
+                      className="p-2 rounded-full bg-danger-light hover:bg-danger-text text-danger-text hover:text-text-inverse border border-danger-border transition-colors cursor-pointer"
+                      title="Delete notification"
+                      aria-label="Delete notification"
                     >
-                      <Check className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.6} />
                     </button>
-                  )}
+                  </div>
                 </div>
+              );
+            })}
+
+            {hasMore && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  onClick={() => void handleLoadMore()}
+                  disabled={isLoadingMore}
+                  className="ref-btn-secondary px-5 py-2.5 text-xs"
+                >
+                  {isLoadingMore ? 'Loading...' : 'Load More'}
+                </button>
               </div>
-            ))
-          )}
-        </div>
+            )}
+          </div>
+        )}
       </div>
+
+      <ConfirmationModal
+        isOpen={Boolean(notifToDelete)}
+        onClose={() => setNotifToDelete(null)}
+        onConfirm={() => void handleDeleteConfirm()}
+        title="Delete notification?"
+        message={`Remove "${notifToDelete?.title}" from your notifications list?`}
+        confirmText="Delete"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={isDeleting}
+      />
     </AdminLayout>
   );
 }

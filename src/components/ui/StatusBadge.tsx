@@ -1,33 +1,15 @@
 import React from 'react';
-import { 
-  CheckCircle2, 
-  Clock, 
-  AlertCircle, 
-  XCircle, 
-  PauseCircle, 
-  CalendarClock,
+import {
+  CheckCircle2,
+  Clock,
+  AlertCircle,
+  XCircle,
+  FileText,
   Sparkles
 } from 'lucide-react';
 
-export type StatusVariant = 
-  | 'active' 
-  | 'pending' 
-  | 'needs_review' 
-  | 'inactive' 
-  | 'disabled' 
-  | 'approved' 
-  | 'rejected' 
-  | 'upcoming' 
-  | 'completed' 
-  | 'cancelled' 
-  | 'rescheduled'
-  | 'on_leave'
-  | 'published'
-  | 'draft'
-  | 'archived';
-
 interface StatusBadgeProps {
-  status: StatusVariant | string;
+  status: string;
   size?: 'sm' | 'md';
   customLabel?: string;
 }
@@ -39,65 +21,60 @@ export function StatusBadge({ status, size = 'sm', customLabel }: StatusBadgePro
     switch (norm) {
       case 'active':
       case 'approved':
-      case 'published':
+      case 'verified':
       case 'completed':
         return {
-          bg: 'bg-emerald-100 text-emerald-800 border-emerald-300',
-          dot: 'bg-[#58CC02]',
+          pill: 'bg-success-light text-success-text border-success-border',
+          dot: 'bg-success-dot',
           icon: CheckCircle2,
-          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1),
+          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase(),
+        };
+      case 'confirmed':
+        return {
+          pill: 'bg-accent-soft text-ink border-accent-border',
+          dot: 'bg-ink',
+          icon: CheckCircle2,
+          defaultLabel: 'Confirmed',
         };
       case 'pending':
-      case 'draft':
-      case 'upcoming':
+      case 'requested':
+      case 'submitted':
+      case 'assigned':
+      case 'reviewed':
         return {
-          bg: 'bg-amber-100 text-amber-800 border-amber-300',
-          dot: 'bg-[#FFC800]',
+          pill: 'bg-warning-light text-warning-text border-warning-border',
+          dot: 'bg-warning-dot',
           icon: Clock,
-          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1),
+          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase(),
         };
       case 'needs_review':
         return {
-          bg: 'bg-orange-100 text-orange-800 border-orange-300',
-          dot: 'bg-[#FF9600]',
+          pill: 'bg-warning-light text-warning-text border-warning-border',
+          dot: 'bg-warning-dot',
           icon: AlertCircle,
           defaultLabel: 'Needs Review',
         };
-      case 'rescheduled':
-        return {
-          bg: 'bg-purple-100 text-purple-800 border-purple-300',
-          dot: 'bg-[#CE82FF]',
-          icon: CalendarClock,
-          defaultLabel: 'Rescheduled',
-        };
-      case 'on_leave':
-        return {
-          bg: 'bg-sky-100 text-sky-800 border-sky-300',
-          dot: 'bg-[#1CB0F6]',
-          icon: PauseCircle,
-          defaultLabel: 'On Leave',
-        };
+      case 'draft':
       case 'inactive':
-      case 'archived':
         return {
-          bg: 'bg-slate-100 text-slate-700 border-slate-300',
-          dot: 'bg-slate-400',
-          icon: PauseCircle,
-          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1),
+          pill: 'bg-neutral-light text-neutral-text border-neutral-border',
+          dot: 'bg-neutral-dot',
+          icon: FileText,
+          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase(),
         };
       case 'disabled':
       case 'rejected':
       case 'cancelled':
         return {
-          bg: 'bg-rose-100 text-rose-800 border-rose-300',
-          dot: 'bg-[#FF4B4B]',
+          pill: 'bg-danger-light text-danger-text border-danger-border',
+          dot: 'bg-danger-dot',
           icon: XCircle,
-          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1),
+          defaultLabel: status.charAt(0).toUpperCase() + status.slice(1).toLowerCase(),
         };
       default:
         return {
-          bg: 'bg-slate-100 text-slate-700 border-slate-300',
-          dot: 'bg-slate-400',
+          pill: 'bg-neutral-light text-neutral-text border-neutral-border',
+          dot: 'bg-neutral-dot',
           icon: Sparkles,
           defaultLabel: status,
         };
@@ -107,15 +84,16 @@ export function StatusBadge({ status, size = 'sm', customLabel }: StatusBadgePro
   const config = getBadgeConfig();
   const Icon = config.icon;
 
-  const sizeClasses = size === 'sm' 
-    ? 'text-xs px-2.5 py-0.5 gap-1.5' 
+  const sizeClasses = size === 'sm'
+    ? 'text-xs px-2.5 py-0.5 gap-1.5'
     : 'text-sm px-3 py-1 gap-2';
 
   return (
-    <span 
-      className={`inline-flex items-center font-bold rounded-full border ${config.bg} ${sizeClasses} transition-all`}
+    <span
+      className={`inline-flex items-center font-medium rounded-full border ${config.pill} ${sizeClasses}`}
     >
-      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${config.dot}`} aria-hidden="true" />
+      <Icon className="w-3 h-3 shrink-0" strokeWidth={1.75} aria-hidden="true" />
       <span>{customLabel || config.defaultLabel}</span>
     </span>
   );

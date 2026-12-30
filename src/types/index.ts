@@ -1,363 +1,551 @@
-export type SubjectType = 'Mathematics' | 'English' | 'General Knowledge' | 'Life Skills';
+export type SubjectCode = 'MATH' | 'ENGLISH' | 'GENERAL_KNOWLEDGE' | 'LIFE_SKILLS';
 
-export type ActivityType = 
-  | 'multiple_choice' 
-  | 'image_choice' 
-  | 'matching' 
-  | 'ordering' 
-  | 'true_false' 
-  | 'simple_input' 
-  | 'audio_activity';
+export type LearningLevel = 'BEGINNER' | 'INTERMEDIATE' | 'ADVANCED';
 
-export type DifficultyLevel = 'beginner' | 'intermediate' | 'advanced';
+export type UserRole = 'STUDENT' | 'TEACHER' | 'ADMIN';
 
-export type StudentStatus = 'active' | 'inactive' | 'needs_review';
+export type TeacherStatus = 'ACTIVE' | 'INACTIVE' | 'DISABLED';
 
-export interface StudentGoal {
-  id: string;
-  title: string;
-  targetDate: string;
-  progressPercentage: number;
-  category: SubjectType;
+export type ApplicationStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type BookingStatus = 'REQUESTED' | 'CONFIRMED' | 'COMPLETED' | 'CANCELLED';
+
+export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
+  REQUESTED: 'Requested',
+  CONFIRMED: 'Confirmed',
+  COMPLETED: 'Completed',
+  CANCELLED: 'Cancelled',
+};
+
+export type AssignmentStatus =
+  | 'DRAFT'
+  | 'ASSIGNED'
+  | 'SUBMITTED'
+  | 'REVIEWED'
+  | 'VERIFIED'
+  | 'REJECTED';
+
+export type XpReason =
+  | 'ENROLLMENT'
+  | 'LESSON_COMPLETE'
+  | 'ONBOARDING_ASSESSMENT'
+  | 'PERFECT_ASSESSMENT'
+  | 'ASSIGNMENT_VERIFIED'
+  | 'LEVEL_CLEAR'
+  | 'ACHIEVEMENT'
+  | 'STREAK_7'
+  | 'STREAK_30'
+  | 'OTHER';
+
+export type NotificationType =
+  | 'SYSTEM'
+  | 'ASSIGNMENT'
+  | 'SESSION'
+  | 'ACHIEVEMENT'
+  | 'XP'
+  | 'MESSAGE';
+
+export type ContentActivityType =
+  | 'MULTIPLE_CHOICE'
+  | 'TRUE_FALSE'
+  | 'FILL_IN'
+  | 'MATCH'
+  | 'ORDER';
+
+export type OptionOrder = 'FIXED' | 'RANDOM';
+
+export const CONTENT_ACTIVITY_LABELS: Record<ContentActivityType, string> = {
+  MULTIPLE_CHOICE: 'Multiple Choice',
+  TRUE_FALSE: 'True / False',
+  FILL_IN: 'Fill in the Blank',
+  MATCH: 'Match Pairs',
+  ORDER: 'Put in Order',
+};
+
+export const SUBJECT_LABELS: Record<SubjectCode, string> = {
+  MATH: 'Mathematics',
+  ENGLISH: 'English',
+  GENERAL_KNOWLEDGE: 'General Knowledge',
+  LIFE_SKILLS: 'Life Skills',
+};
+
+export const LEVEL_LABELS: Record<LearningLevel, string> = {
+  BEGINNER: 'Beginner',
+  INTERMEDIATE: 'Intermediate',
+  ADVANCED: 'Advanced',
+};
+
+export interface AdminStatsResponse {
+  studentsCount: number;
+  teachersCount: number;
+  pendingApplicationsCount: number;
+  submittedAssignmentsCount: number;
+  lessonsCompletedTodayCount: number;
+  totalXpAwarded: number;
+  lessonsCompletedLast7DaysBySubject: Record<SubjectCode, number>;
 }
 
-export interface LearningPreference {
-  sensoryPreference: 'Visual' | 'Auditory' | 'Tactile/Kinesthetic' | 'Combined';
-  pace: 'Self-Paced' | 'Structured' | 'Extended Time';
-  attentionSpanMinutes: number;
-  reinforcerType: 'Visual Badges' | 'Sound Chimes' | 'Interactive Mini-Games' | 'Stars & XP';
-  breakIntervalMinutes: number;
-  highContrastNeeded: boolean;
-  reducedMotion: boolean;
-}
-
-export interface AssessmentResult {
-  id: string;
-  title: string;
-  subject: SubjectType;
-  date: string;
-  score: number;
-  totalScore: number;
-  trend: 'improving' | 'steady' | 'needs_support';
-  areasOfStrength: string[];
-  areasForGrowth: string[];
-}
-
-export interface ActivityHistoryItem {
-  id: string;
-  activityTitle: string;
-  subject: SubjectType;
-  date: string;
-  score: number;
-  xpEarned: number;
-  durationMinutes: number;
-  status: 'completed' | 'in_progress' | 'interrupted';
-}
-
-export interface StudentSessionItem {
-  id: string;
-  teacherName: string;
-  teacherAvatar: string;
-  subject: SubjectType;
-  date: string;
+export interface AdminLastActive {
+  day: string;
   time: string;
-  status: 'upcoming' | 'completed' | 'cancelled';
-  teacherNotes?: string;
-  studentMood?: 'Happy' | 'Calm' | 'Restless' | 'Overwhelmed';
 }
 
-export interface StudentFeedbackItem {
+export interface AdminStudentSummary {
   id: string;
-  author: string;
-  role: 'Teacher' | 'Parent' | 'Behavioral Specialist' | 'Special Needs Educator';
-  date: string;
-  comment: string;
-  rating: number;
-}
-
-export interface StudentAIRecommendation {
-  id: string;
-  recommendation: string;
-  reason: string;
-  targetSkill: string;
-  difficulty: DifficultyLevel;
-  date: string;
-  subject: SubjectType;
-  status: 'active' | 'in_progress' | 'applied';
-}
-
-export interface Student {
-  id: string;
-  name: string;
-  avatar: string;
-  age: number;
-  learningLevel: 'Early Learner' | 'Foundational' | 'Intermediate' | 'Functional Life Skills';
-  subjects: SubjectType[];
-  overallProgress: number; // 0-100
-  streakDays: number;
+  name: string | null;
+  email: string;
+  learningLevel: LearningLevel;
   totalXp: number;
-  completedActivitiesCount: number;
-  lastActive: string;
-  status: StudentStatus;
-  guardianName: string;
-  guardianContact: string;
-  currentGoal: StudentGoal;
-  learningProfile: LearningPreference;
-  assessmentResults: AssessmentResult[];
-  activityHistory: ActivityHistoryItem[];
-  teacherSessions: StudentSessionItem[];
-  feedback: StudentFeedbackItem[];
-  aiRecommendations: StudentAIRecommendation[];
-  subjectProgress: Record<SubjectType, number>;
+  lessonsCompleted: number;
+  lastActive: AdminLastActive | null;
+  status: string;
 }
 
-export type TeacherStatus = 'active' | 'pending' | 'disabled' | 'on_leave';
-
-export interface Teacher {
-  id: string;
-  name: string;
-  avatar: string;
-  email: string;
-  phone: string;
-  specialization: string; // e.g. "BCBA Certified", "Special Needs Educator", "Speech & Language Therapist", "Occupational Therapist"
-  subjects: SubjectType[];
-  totalSessions: number;
-  rating: number; // e.g. 4.9
-  status: TeacherStatus;
-  qualifications: string[];
-  experienceYears: number;
-  availability: string; // e.g. "Mon-Thu (9 AM - 2 PM)"
-  bio: string;
-  joinedDate: string;
+export interface AdminStudentListResponse {
+  items: AdminStudentSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }
 
-export type ApplicationStatus = 'pending' | 'approved' | 'rejected';
-
-export interface TeacherApplication {
+export interface XpTransaction {
   id: string;
-  applicantName: string;
-  avatar: string;
-  email: string;
-  phone: string;
-  applicationDate: string;
-  qualifications: string[];
-  experienceYears: number;
-  subjects: SubjectType[];
-  specialization: string;
-  availability: string;
-  status: ApplicationStatus;
-  submittedDocuments: {
-    name: string;
-    verified: boolean;
-    url?: string;
-  }[];
-  coverNote: string;
-  rejectionReason?: string;
-  reviewedBy?: string;
-  reviewedAt?: string;
-}
-
-export interface Subject {
-  id: string;
-  name: SubjectType;
-  description: string;
-  iconName: string;
-  colorHex: string;
-  topicsCount: number;
-  activitiesCount: number;
-  isEnabled: boolean;
-  order: number;
-}
-
-export interface Topic {
-  id: string;
-  subjectId: string;
-  subjectName: SubjectType;
-  title: string;
-  description: string;
-  activitiesCount: number;
-  difficulty: DifficultyLevel;
-  isEnabled: boolean;
-  order: number;
-}
-
-export interface LearningActivity {
-  id: string;
-  title: string;
-  subject: SubjectType;
-  topicId: string;
-  topicTitle: string;
-  activityType: ActivityType;
-  difficulty: DifficultyLevel;
-  instructions: string;
-  contentPrompt: string;
-  options?: string[]; // for choice / ordering
-  correctAnswer: string;
-  pointsXp: number;
-  durationMinutes: number;
-  status: 'published' | 'draft' | 'archived';
-  sensoryFriendly: boolean;
-  audioPromptAvailable: boolean;
+  userId: string;
+  amount: number;
+  reason: XpReason;
+  description: string | null;
+  sourceId: string | null;
+  eventKey: string;
+  day: string;
   createdAt: string;
 }
 
-export interface Question {
-  id: string;
-  activityId?: string;
-  assessmentId?: string;
-  subject: SubjectType;
-  topicTitle: string;
-  prompt: string;
-  type: ActivityType;
-  options?: string[];
-  correctAnswer: string;
-  explanation: string;
-  difficulty: DifficultyLevel;
-  xp: number;
-}
-
-export interface Assessment {
-  id: string;
-  title: string;
-  subject: SubjectType;
-  topicTitle: string;
-  difficulty: DifficultyLevel;
-  numberOfQuestions: number;
-  durationMinutes: number;
-  status: 'active' | 'draft' | 'archived';
-  createdDate: string;
-  passingScore: number;
-  questions: Question[];
-}
-
-export type BookingStatus = 'upcoming' | 'completed' | 'cancelled' | 'rescheduled';
-
-export interface Booking {
-  id: string;
-  studentId: string;
-  studentName: string;
-  studentAvatar: string;
-  teacherId: string;
-  teacherName: string;
-  teacherAvatar: string;
-  subject: SubjectType;
-  date: string;
-  time: string;
-  durationMinutes: number;
-  status: BookingStatus;
-  location: 'Virtual Classroom' | 'In-Person Resource Center';
-  notes?: string;
-}
-
-export interface Session {
-  id: string;
-  bookingId: string;
-  studentName: string;
-  studentAvatar: string;
-  teacherName: string;
-  teacherAvatar: string;
-  subject: SubjectType;
-  dateTime: string;
-  durationMinutes: number;
-  sessionStatus: 'completed' | 'in_progress' | 'missed';
-  teacherFeedback: string;
-  studentEngagementScore: number; // 1-5
-  nextSteps: string;
-}
-
-export interface AIRecommendationItem {
-  id: string;
-  studentId: string;
-  studentName: string;
-  studentAvatar: string;
-  recommendation: string;
-  subject: SubjectType;
-  difficulty: DifficultyLevel;
-  reason: string;
-  targetSkill: string;
-  date: string;
-  status: 'pending' | 'accepted' | 'completed' | 'dismissed';
-  performanceInputs: {
-    recentAccuracy: number; // percentage
-    completedActivities: number;
-    frustrationTriggersIdentified: string[];
-    assessmentTrend: string;
+export interface AdminStudentDetailResponse {
+  student: {
+    id: string;
+    email: string;
+    name?: string | null;
+    role?: UserRole;
+    totalXp?: number;
+    status?: string;
+    createdAt?: string;
+    updatedAt?: string;
+    [key: string]: unknown;
   };
-  recommendationOutcome?: string;
+  profile: {
+    id?: string;
+    userId?: string;
+    learningLevel?: LearningLevel;
+    goals?: string[];
+    dailyGoalMinutes?: number;
+    timezone?: string;
+    onboardingAssessmentCompleted?: boolean;
+    reducedMotion?: boolean;
+    highContrast?: boolean;
+    dyslexiaFont?: boolean;
+    soundEffects?: boolean;
+    captionsEnabled?: boolean;
+    fontScale?: number;
+    sensoryPreferences?: Record<string, unknown>;
+    [key: string]: unknown;
+  } | null;
+  progressBySubject: Array<Record<string, unknown> | string>;
+  recentXpTransactions: XpTransaction[];
+  recentSessions: Array<Record<string, unknown> | string>;
+  recentAttemptsSummary: Record<string, unknown>;
 }
 
-export type NotificationCategory = 
-  | 'Teacher Approvals' 
-  | 'Session Reminders' 
-  | 'Feedback' 
-  | 'Achievements' 
-  | 'System Notifications';
+export interface AdminTeacher {
+  id: string;
+  email: string;
+  name: string | null;
+  role: UserRole;
+  subjects: SubjectCode[];
+  status: TeacherStatus;
+  qualifications: string | null;
+  experienceYears?: number | null;
+  isVerified: boolean;
+  disabledAt?: string | null;
+  disabledReason?: string | null;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminTeacherListResponse {
+  items: AdminTeacher[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ProvisionTeacherPayload {
+  email: string;
+  name: string;
+  subjects: SubjectCode[];
+}
+
+export interface ProvisionTeacherResponse {
+  teacher: AdminTeacher;
+  instructions: string;
+  createdInClerk: boolean;
+}
+
+export interface RevokeTeacherPreviewResponse {
+  teacherName: string | null;
+  email: string;
+  upcomingBookings: number;
+  pendingAssignments: number;
+  activeStudents: number;
+}
+
+export interface RevokeTeacherPayload {
+  confirm?: boolean;
+  confirmEmail?: string;
+  reason?: string;
+}
+
+export interface RevokeTeacherResponse {
+  revoked: boolean;
+  alreadyRevoked: boolean;
+  teacherId: string;
+  role: UserRole;
+  status: TeacherStatus;
+  disabledAt?: string | null;
+  disabledReason?: string | null;
+  revokedAt?: string | null;
+  revokedBy?: string | null;
+  revokeReason?: string | null;
+  revokedSessionCount: number;
+  cancelledBookingsCount: number;
+  notifiedStudentsCount: number;
+  teacher: AdminTeacher;
+}
+
+export interface RestoreTeacherPayload {
+  confirm: boolean;
+  confirmEmail: string;
+  reason: string;
+}
+
+export interface RestoreTeacherResponse {
+  restored: boolean;
+  alreadyRestored: boolean;
+  teacherId: string;
+  role: UserRole;
+  status: TeacherStatus;
+  teacher: AdminTeacher;
+}
+
+export interface DeactivateTeacherPayload {
+  confirm?: boolean;
+}
+
+export interface DeactivateTeacherResponse {
+  deactivated: boolean;
+  teacherId: string;
+  role: UserRole;
+  status: TeacherStatus;
+  upcomingBookingsCount: number;
+}
+
+export interface ActivateTeacherResponse {
+  activated: boolean;
+  teacherId: string;
+  role: UserRole;
+  status: TeacherStatus;
+}
+
+export interface TeacherApplication {
+  id: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  qualifications: string;
+  experienceYears: number;
+  subjects: SubjectCode[];
+  coverNote: string | null;
+  status: ApplicationStatus;
+  rejectionReason: string | null;
+  reviewedBy: string | null;
+  createdDay: string;
+  createdAt: string;
+  reviewedDay: string | null;
+  reviewedAt: string | null;
+}
+
+export interface AdminTeacherApplicationListResponse {
+  items: TeacherApplication[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface ApproveTeacherApplicationResponse {
+  application: TeacherApplication;
+  teacher: AdminTeacher;
+  alreadyApproved: boolean;
+}
+
+export interface RejectReasonPayload {
+  reason: string;
+}
+
+export interface AdminAssignment {
+  id: string;
+  teacherId: string;
+  studentId: string;
+  title: string;
+  description: string | null;
+  subject: SubjectCode;
+  level: LearningLevel;
+  lessonId: string | null;
+  status: AssignmentStatus;
+  submissionText: string | null;
+  submissionUrl: string | null;
+  feedback: string | null;
+  verifiedBy: string | null;
+  submittedDay: string | null;
+  submittedAt: string | null;
+  reviewedDay: string | null;
+  reviewedAt: string | null;
+  student: {
+    id?: string;
+    name?: string | null;
+    email?: string;
+  } | null;
+  teacher: {
+    id?: string;
+    name?: string | null;
+    email?: string;
+  } | null;
+}
+
+export interface AdminAssignmentListResponse {
+  items: AdminAssignment[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface VerifyAssignmentResponse {
+  assignment: AdminAssignment;
+  xpAwarded: boolean;
+  xpAmount: number;
+  alreadyVerified: boolean;
+}
 
 export interface NotificationItem {
   id: string;
+  userId: string;
+  type: NotificationType;
   title: string;
-  message: string;
-  recipientRole: 'Admin' | 'All Staff' | 'Teacher' | 'Guardian';
-  category: NotificationCategory;
-  date: string;
-  status: 'unread' | 'read';
-  actionUrl?: string;
+  body: string;
+  data: Record<string, unknown> | null;
+  eventKey: string | null;
+  readAt: string | null;
+  day: string;
+  createdAt: string;
 }
 
-export interface MobileAppSettings {
-  learning: {
-    dailyLearningGoalMinutes: number;
-    xpRewardsMultiplier: number;
-    defaultDifficulty: DifficultyLevel;
-    streakProtectionEnabled: boolean;
-  };
-  ai: {
-    aiRecommendationsEnabled: boolean;
-    aiAssistantEnabled: boolean;
-    adaptiveDifficultyEnabled: boolean;
-    contentSafetyFilterStrict: boolean;
-  };
-  accessibility: {
-    audioInstructionsDefault: boolean;
-    reducedAnimationDefault: boolean;
-    highContrastDefault: boolean;
-    textSizeDefault: 'Medium' | 'Large' | 'Extra Large';
-    screenReaderOptimized: boolean;
-    sensoryBreakPromptMinutes: number;
-  };
-  subjects: {
-    mathematicsEnabled: boolean;
-    englishEnabled: boolean;
-    generalKnowledgeEnabled: boolean;
-    lifeSkillsEnabled: boolean;
-  };
-  notifications: {
-    sessionReminders: boolean;
-    achievements: boolean;
-    teacherFeedback: boolean;
-    learningReminders: boolean;
-    systemNotifications: boolean;
-  };
-  lastUpdated: string;
-  updatedBy: string;
+export interface NotificationListResponse {
+  items: NotificationItem[];
+  nextCursor: string | null;
+  hasMore: boolean;
 }
 
-export interface AdminSession {
+export interface UnreadCountResponse {
+  unreadCount: number;
+}
+
+export interface MarkAllReadResponse {
+  updatedCount: number;
+}
+
+export interface DeleteNotificationResponse {
+  deleted: boolean;
   id: string;
-  device: string;
-  browser: string;
-  location: string;
-  ipAddress: string;
-  lastActive: string;
-  isCurrent: boolean;
 }
 
-export interface AdminUser {
+export interface ContentActivity {
   id: string;
-  name: string;
+  lessonId: string;
+  orderIndex: number;
+  type: ContentActivityType;
+  prompt: string;
+  topic: string;
+  hint: string | null;
+  explanation: string | null;
+  tip: string | null;
+  payload: Record<string, unknown>;
+  optionOrder: OptionOrder;
+  isActive: boolean;
+  version: number;
+}
+
+export interface AdminContentLessonListItem {
+  id: string;
+  subject: SubjectCode;
+  level: LearningLevel;
+  orderIndex: number;
+  title: string;
+  description: string | null;
+  topic: string | null;
+  estimatedMinutes: number;
+  isActive: boolean;
+  version: number;
+  activityCount: number;
+  activeActivityCount: number;
+  progressCount: number;
+  completedCount: number;
+  attemptCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminContentLessonListResponse {
+  contentVersion: number;
+  items: AdminContentLessonListItem[];
+}
+
+export interface AdminContentLessonDetail extends AdminContentLessonListItem {
+  activities: ContentActivity[];
+}
+
+export interface CreateContentActivityPayload {
+  type: ContentActivityType;
+  prompt: string;
+  topic: string;
+  hint?: string;
+  explanation?: string;
+  tip?: string;
+  payload: Record<string, unknown>;
+  optionOrder?: OptionOrder;
+  orderIndex?: number;
+}
+
+export interface UpdateContentActivityPayload {
+  type?: ContentActivityType;
+  prompt?: string;
+  topic?: string;
+  hint?: string | null;
+  explanation?: string | null;
+  tip?: string | null;
+  payload?: Record<string, unknown>;
+  optionOrder?: OptionOrder;
+  orderIndex?: number;
+}
+
+export interface CreateContentLessonPayload {
+  subject: SubjectCode;
+  level: LearningLevel;
+  title: string;
+  description?: string;
+  topic?: string;
+  estimatedMinutes?: number;
+  orderIndex?: number;
+  isActive?: boolean;
+  activities?: CreateContentActivityPayload[];
+}
+
+export interface UpdateContentLessonPayload {
+  title?: string;
+  description?: string;
+  topic?: string;
+  estimatedMinutes?: number;
+  orderIndex?: number;
+  isActive?: boolean;
+}
+
+export interface ReorderLessonsPayload {
+  subject: SubjectCode;
+  level: LearningLevel;
+  orderedIds: string[];
+}
+
+export interface ReorderActivitiesPayload {
+  orderedIds: string[];
+}
+
+export interface HardDeleteResponse {
+  deleted: boolean;
+  id: string;
+  contentVersion: number;
+}
+
+export interface DeleteContentLessonPreview {
+  title: string;
+  studentsWithProgress: number;
+  attemptsCount: number;
+  xpEvents: number;
+  canHardDelete: boolean;
+}
+
+export interface DeleteContentLessonPayload {
+  confirmTitle: string;
+}
+
+export interface DeleteContentLessonResult {
+  result: 'DELETED' | 'ARCHIVED';
+  id: string;
+  contentVersion: number;
+  reason: string;
+}
+
+export interface AdminBookingParticipant {
+  id: string;
+  name: string | null;
   email: string;
-  role: 'Super Administrator' | 'Education Coordinator' | 'Staff Lead';
-  avatar: string;
-  twoFactorEnabled: boolean;
-  lastLogin: string;
+}
+
+export interface AdminBookingItem {
+  id: string;
+  teacher: AdminBookingParticipant;
+  student: AdminBookingParticipant;
+  subject: SubjectCode;
+  day: string;
+  startTime: string;
+  endTime: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: BookingStatus;
+  createdAt: string;
+}
+
+export interface AdminBookingListResponse {
+  items: AdminBookingItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+}
+
+export interface AdminSessionItem {
+  id: string;
+  teacher: AdminBookingParticipant;
+  student: AdminBookingParticipant;
+  subject: SubjectCode;
+  day: string;
+  startTime: string;
+  endTime: string;
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: BookingStatus;
+  feedbackSubmitted: boolean;
+  engagementScore: number | null;
+  feedbackSubmittedAt: AdminLastActive | null;
+}
+
+export interface AdminSessionListResponse {
+  items: AdminSessionItem[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
 }

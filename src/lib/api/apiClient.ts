@@ -1,327 +1,431 @@
-import { 
-  mockStudents, 
-  mockTeachers, 
-  mockTeacherApplications, 
-  mockSubjects, 
-  mockTopics, 
-  mockActivities, 
-  mockQuestions, 
-  mockAssessments, 
-  mockBookings, 
-  mockSessions, 
-  mockAIRecommendations, 
-  mockNotifications, 
-  mockMobileAppSettings, 
-  mockAdminSessions, 
-  mockAdminUser, 
-  mockDashboardMetrics, 
-  mockPlatformActivityData, 
-  mockStudentProgressDistribution, 
-  mockSubjectPerformance, 
-  mockActivityCompletionData 
-} from '@/lib/mock-data/mockData';
-
-import { 
-  Student, 
-  Teacher, 
-  TeacherApplication, 
-  Subject, 
-  Topic, 
-  LearningActivity, 
-  Assessment, 
-  Booking, 
-  Session, 
-  AIRecommendationItem, 
-  NotificationItem, 
-  MobileAppSettings, 
-  AdminSession, 
-  AdminUser 
+import { useCallback, useMemo } from 'react';
+import { useAuth } from '@clerk/nextjs';
+import { useRouter } from 'next/navigation';
+import type {
+  ActivateTeacherResponse,
+  AdminAssignment,
+  AdminAssignmentListResponse,
+  AdminBookingListResponse,
+  AdminContentLessonDetail,
+  AdminContentLessonListResponse,
+  AdminSessionListResponse,
+  AdminStatsResponse,
+  AdminStudentDetailResponse,
+  AdminStudentListResponse,
+  AdminTeacher,
+  AdminTeacherApplicationListResponse,
+  AdminTeacherListResponse,
+  ApplicationStatus,
+  ApproveTeacherApplicationResponse,
+  AssignmentStatus,
+  BookingStatus,
+  ContentActivity,
+  CreateContentActivityPayload,
+  CreateContentLessonPayload,
+  DeactivateTeacherPayload,
+  DeactivateTeacherResponse,
+  DeleteContentLessonPayload,
+  DeleteContentLessonPreview,
+  DeleteContentLessonResult,
+  DeleteNotificationResponse,
+  LearningLevel,
+  MarkAllReadResponse,
+  NotificationItem,
+  NotificationListResponse,
+  ProvisionTeacherPayload,
+  ProvisionTeacherResponse,
+  RejectReasonPayload,
+  ReorderActivitiesPayload,
+  ReorderLessonsPayload,
+  RestoreTeacherPayload,
+  RestoreTeacherResponse,
+  RevokeTeacherPayload,
+  RevokeTeacherPreviewResponse,
+  RevokeTeacherResponse,
+  SubjectCode,
+  TeacherApplication,
+  TeacherStatus,
+  UnreadCountResponse,
+  UpdateContentActivityPayload,
+  UpdateContentLessonPayload,
+  VerifyAssignmentResponse,
 } from '@/types';
 
-// In-memory runtime state clone (simulating live database table state)
-let studentsState: Student[] = [...mockStudents];
-let teachersState: Teacher[] = [...mockTeachers];
-let applicationsState: TeacherApplication[] = [...mockTeacherApplications];
-let subjectsState: Subject[] = [...mockSubjects];
-let topicsState: Topic[] = [...mockTopics];
-let activitiesState: LearningActivity[] = [...mockActivities];
-let assessmentsState: Assessment[] = [...mockAssessments];
-let bookingsState: Booking[] = [...mockBookings];
-let sessionsState: Session[] = [...mockSessions];
-let recommendationsState: AIRecommendationItem[] = [...mockAIRecommendations];
-let notificationsState: NotificationItem[] = [...mockNotifications];
-let appSettingsState: MobileAppSettings = { ...mockMobileAppSettings };
-let adminSessionsState: AdminSession[] = [...mockAdminSessions];
-let adminUserState: AdminUser = { ...mockAdminUser };
+const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3000/v1').replace(/\/+$/, '');
 
-const delay = (ms: number = 150) => new Promise((resolve) => setTimeout(resolve, ms));
+export class ApiError extends Error {
+  status: number;
+  isNetworkError: boolean;
 
-/**
- * Base API Client configured for FastAPI / Supabase PostgreSQL readiness.
- * Supports configurable API_URL or falls back to in-memory store.
- */
-export const apiClient = {
-  get: async <T>(endpoint: string): Promise<T> => {
-    // In production with FastAPI:
-    // const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}${endpoint}`);
-    // return res.json();
-    await delay(120);
-    return null as unknown as T;
+  constructor(status: number, message: string, options?: { isNetworkError?: boolean }) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.isNetworkError = Boolean(options?.isNetworkError);
   }
-};
+}
 
-// Students Service
-export const studentsService = {
-  getAll: async (): Promise<Student[]> => {
-    await delay(150);
-    return [...studentsState];
-  },
-  getById: async (id: string): Promise<Student | undefined> => {
-    await delay(120);
-    return studentsState.find((s) => s.id === id);
-  },
-  updateStatus: async (id: string, status: Student['status']): Promise<Student> => {
-    await delay(200);
-    const index = studentsState.findIndex((s) => s.id === id);
-    if (index === -1) throw new Error('Student not found');
-    studentsState[index] = { ...studentsState[index], status };
-    return studentsState[index];
-  },
-  delete: async (id: string): Promise<boolean> => {
-    await delay(250);
-    studentsState = studentsState.filter((s) => s.id !== id);
-    return true;
-  }
-};
+export type TokenGetter = () => Promise<string | null>;
 
-// Teachers Service
-export const teachersService = {
-  getAll: async (): Promise<Teacher[]> => {
-    await delay(150);
-    return [...teachersState];
-  },
-  getById: async (id: string): Promise<Teacher | undefined> => {
-    await delay(120);
-    return teachersState.find((t) => t.id === id);
-  },
-  updateStatus: async (id: string, status: Teacher['status']): Promise<Teacher> => {
-    await delay(200);
-    const index = teachersState.findIndex((t) => t.id === id);
-    if (index === -1) throw new Error('Teacher not found');
-    teachersState[index] = { ...teachersState[index], status };
-    return teachersState[index];
-  },
-  delete: async (id: string): Promise<boolean> => {
-    await delay(250);
-    teachersState = teachersState.filter((t) => t.id !== id);
-    return true;
-  }
-};
+interface RequestOptions {
+  method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined | null>;
+}
 
-// Teacher Applications Service
-export const applicationsService = {
-  getAll: async (): Promise<TeacherApplication[]> => {
-    await delay(150);
-    return [...applicationsState];
-  },
-  approve: async (id: string): Promise<TeacherApplication> => {
-    await delay(250);
-    const index = applicationsState.findIndex((a) => a.id === id);
-    if (index === -1) throw new Error('Application not found');
-    applicationsState[index] = {
-      ...applicationsState[index],
-      status: 'approved',
-      reviewedBy: adminUserState.name,
-      reviewedAt: new Date().toISOString().split('T')[0],
-    };
-    return applicationsState[index];
-  },
-  reject: async (id: string, reason?: string): Promise<TeacherApplication> => {
-    await delay(250);
-    const index = applicationsState.findIndex((a) => a.id === id);
-    if (index === -1) throw new Error('Application not found');
-    applicationsState[index] = {
-      ...applicationsState[index],
-      status: 'rejected',
-      rejectionReason: reason || 'Application did not meet current clinical criteria.',
-      reviewedBy: adminUserState.name,
-      reviewedAt: new Date().toISOString().split('T')[0],
-    };
-    return applicationsState[index];
-  }
-};
-
-// Learning Content Service
-export const contentService = {
-  getSubjects: async (): Promise<Subject[]> => {
-    await delay(100);
-    return [...subjectsState];
-  },
-  toggleSubject: async (id: string, isEnabled: boolean): Promise<Subject> => {
-    await delay(150);
-    const index = subjectsState.findIndex((s) => s.id === id);
-    if (index === -1) throw new Error('Subject not found');
-    subjectsState[index] = { ...subjectsState[index], isEnabled };
-    return subjectsState[index];
-  },
-  getTopics: async (subjectId?: string): Promise<Topic[]> => {
-    await delay(100);
-    if (subjectId) {
-      return topicsState.filter((t) => t.subjectId === subjectId);
+function buildUrl(path: string, query?: RequestOptions['query']): string {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  const url = new URL(`${API_BASE_URL}${normalizedPath}`);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null && value !== '') {
+        url.searchParams.set(key, String(value));
+      }
     }
-    return [...topicsState];
-  },
-  createTopic: async (topicData: Omit<Topic, 'id'>): Promise<Topic> => {
-    await delay(200);
-    const newTopic: Topic = {
-      ...topicData,
-      id: `top-${Date.now()}`,
-    };
-    topicsState.unshift(newTopic);
-    return newTopic;
-  },
-  getActivities: async (): Promise<LearningActivity[]> => {
-    await delay(150);
-    return [...activitiesState];
-  },
-  createActivity: async (activityData: Omit<LearningActivity, 'id' | 'createdAt'>): Promise<LearningActivity> => {
-    await delay(250);
-    const newActivity: LearningActivity = {
-      ...activityData,
-      id: `act-${Date.now()}`,
-      createdAt: new Date().toISOString().split('T')[0],
-    };
-    activitiesState.unshift(newActivity);
-    return newActivity;
-  },
-  deleteActivity: async (id: string): Promise<boolean> => {
-    await delay(200);
-    activitiesState = activitiesState.filter((a) => a.id !== id);
-    return true;
-  },
-  getAssessments: async (): Promise<Assessment[]> => {
-    await delay(150);
-    return [...assessmentsState];
-  },
-  duplicateAssessment: async (id: string): Promise<Assessment> => {
-    await delay(200);
-    const source = assessmentsState.find((a) => a.id === id);
-    if (!source) throw new Error('Assessment not found');
-    const duplicate: Assessment = {
-      ...source,
-      id: `ass-${Date.now()}`,
-      title: `${source.title} (Copy)`,
-      createdDate: new Date().toISOString().split('T')[0],
-      status: 'draft',
-    };
-    assessmentsState.unshift(duplicate);
-    return duplicate;
-  },
-  deleteAssessment: async (id: string): Promise<boolean> => {
-    await delay(200);
-    assessmentsState = assessmentsState.filter((a) => a.id !== id);
-    return true;
   }
-};
+  return url.toString();
+}
 
-// Bookings and Sessions Service
-export const sessionsService = {
-  getBookings: async (): Promise<Booking[]> => {
-    await delay(150);
-    return [...bookingsState];
-  },
-  getSessions: async (): Promise<Session[]> => {
-    await delay(150);
-    return [...sessionsState];
-  },
-  updateBookingStatus: async (id: string, status: Booking['status']): Promise<Booking> => {
-    await delay(200);
-    const index = bookingsState.findIndex((b) => b.id === id);
-    if (index === -1) throw new Error('Booking not found');
-    bookingsState[index] = { ...bookingsState[index], status };
-    return bookingsState[index];
+export async function apiRequest<T>(
+  path: string,
+  getToken: TokenGetter,
+  options: RequestOptions = {},
+  handlers?: {
+    onUnauthorized?: () => void;
+    onForbidden?: () => void;
   }
-};
+): Promise<T> {
+  const token = await getToken();
+  if (!token) {
+    handlers?.onUnauthorized?.();
+    throw new ApiError(401, 'Your session has expired. Please sign in again.');
+  }
 
-// AI Recommendations Service
-export const aiService = {
-  getRecommendations: async (): Promise<AIRecommendationItem[]> => {
-    await delay(150);
-    return [...recommendationsState];
-  },
-  updateStatus: async (id: string, status: AIRecommendationItem['status']): Promise<AIRecommendationItem> => {
-    await delay(200);
-    const index = recommendationsState.findIndex((r) => r.id === id);
-    if (index === -1) throw new Error('Recommendation not found');
-    recommendationsState[index] = { ...recommendationsState[index], status };
-    return recommendationsState[index];
+  const url = buildUrl(path, options.query);
+  const headers: Record<string, string> = {
+    Authorization: `Bearer ${token}`,
+  };
+  if (options.body !== undefined) {
+    headers['Content-Type'] = 'application/json';
   }
-};
 
-// Reports Service
-export const reportsService = {
-  getMetrics: async () => {
-    await delay(100);
-    return {
-      metrics: mockDashboardMetrics,
-      platformActivity: mockPlatformActivityData,
-      progressDistribution: mockStudentProgressDistribution,
-      subjectPerformance: mockSubjectPerformance,
-      activityCompletion: mockActivityCompletionData,
-    };
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: options.method || 'GET',
+      headers,
+      body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+      cache: 'no-store',
+    });
+  } catch {
+    throw new ApiError(0, 'Unable to reach the Lumina server. Check your connection and try again.', {
+      isNetworkError: true,
+    });
   }
-};
 
-// App Settings Service (Mobile App Remote Configuration)
-export const settingsService = {
-  getMobileSettings: async (): Promise<MobileAppSettings> => {
-    await delay(150);
-    return { ...appSettingsState };
-  },
-  saveMobileSettings: async (settings: Partial<MobileAppSettings>): Promise<MobileAppSettings> => {
-    // Simulating FastAPI PUT /api/v1/app-settings to Supabase
-    await delay(450);
-    appSettingsState = {
-      ...appSettingsState,
-      ...settings,
-      lastUpdated: new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
-      updatedBy: adminUserState.name,
-    };
-    return { ...appSettingsState };
-  },
-  getAdminSessions: async (): Promise<AdminSession[]> => {
-    await delay(100);
-    return [...adminSessionsState];
-  },
-  terminateSession: async (id: string): Promise<boolean> => {
-    await delay(200);
-    adminSessionsState = adminSessionsState.filter((s) => s.id !== id);
-    return true;
-  },
-  getAdminUser: async (): Promise<AdminUser> => {
-    await delay(100);
-    return { ...adminUserState };
-  },
-  updateAdminProfile: async (name: string, email: string): Promise<AdminUser> => {
-    await delay(250);
-    adminUserState = { ...adminUserState, name, email };
-    return { ...adminUserState };
+  if (response.status === 401) {
+    handlers?.onUnauthorized?.();
+    throw new ApiError(401, 'Your session is invalid or expired. Please sign in again.');
   }
-};
 
-// Notifications Service
-export const notificationsService = {
-  getAll: async (): Promise<NotificationItem[]> => {
-    await delay(120);
-    return [...notificationsState];
-  },
-  markAsRead: async (id: string): Promise<void> => {
-    await delay(100);
-    const notif = notificationsState.find((n) => n.id === id);
-    if (notif) notif.status = 'read';
-  },
-  markAllAsRead: async (): Promise<void> => {
-    await delay(150);
-    notificationsState = notificationsState.map((n) => ({ ...n, status: 'read' }));
+  if (response.status === 403) {
+    handlers?.onForbidden?.();
+    throw new ApiError(403, 'Administrator privileges are required for this action.');
   }
-};
+
+  if (!response.ok) {
+    let errorMessage = `Request failed (${response.status})`;
+    try {
+      const errJson = (await response.json()) as { message?: string | string[] };
+      if (Array.isArray(errJson?.message)) {
+        errorMessage = errJson.message.join(', ');
+      } else if (typeof errJson?.message === 'string') {
+        errorMessage = errJson.message;
+      }
+    } catch {
+      // keep generic status message when body is not JSON
+    }
+    throw new ApiError(response.status, errorMessage);
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}
+
+export function createAdminApi(
+  getToken: TokenGetter,
+  handlers?: {
+    onUnauthorized?: () => void;
+    onForbidden?: () => void;
+  }
+) {
+  const req = <T,>(path: string, options?: RequestOptions) =>
+    apiRequest<T>(path, getToken, options, handlers);
+
+  return {
+    getStats: () => req<AdminStatsResponse>('/admin/stats'),
+
+    getStudents: (params?: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      level?: LearningLevel;
+    }) =>
+      req<AdminStudentListResponse>('/admin/students', {
+        query: params,
+      }),
+
+    getStudentById: (id: string) =>
+      req<AdminStudentDetailResponse>(`/admin/students/${encodeURIComponent(id)}`),
+
+    getTeachers: (params?: {
+      page?: number;
+      limit?: number;
+      search?: string;
+      status?: TeacherStatus;
+    }) =>
+      req<AdminTeacherListResponse>('/admin/teachers', {
+        query: params,
+      }),
+
+    getTeacherById: (id: string) =>
+      req<AdminTeacher>(`/admin/teachers/${encodeURIComponent(id)}`),
+
+    provisionTeacher: (payload: ProvisionTeacherPayload) =>
+      req<ProvisionTeacherResponse>('/admin/teachers', {
+        method: 'POST',
+        body: payload,
+      }),
+
+    getTeacherRevokePreview: (id: string) =>
+      req<RevokeTeacherPreviewResponse>(`/admin/teachers/${encodeURIComponent(id)}/revoke-preview`),
+
+    revokeTeacher: (id: string, payload?: RevokeTeacherPayload) =>
+      req<RevokeTeacherResponse>(`/admin/teachers/${encodeURIComponent(id)}/revoke`, {
+        method: 'POST',
+        body: payload ?? {},
+      }),
+
+    restoreTeacher: (id: string, payload: RestoreTeacherPayload) =>
+      req<RestoreTeacherResponse>(`/admin/teachers/${encodeURIComponent(id)}/restore`, {
+        method: 'POST',
+        body: payload,
+      }),
+
+    deactivateTeacher: (id: string, payload?: DeactivateTeacherPayload) =>
+      req<DeactivateTeacherResponse>(`/admin/teachers/${encodeURIComponent(id)}/deactivate`, {
+        method: 'POST',
+        body: payload ?? {},
+      }),
+
+    activateTeacher: (id: string) =>
+      req<ActivateTeacherResponse>(`/admin/teachers/${encodeURIComponent(id)}/activate`, {
+        method: 'POST',
+      }),
+
+    getTeacherApplications: (params?: {
+      page?: number;
+      limit?: number;
+      status?: ApplicationStatus;
+    }) =>
+      req<AdminTeacherApplicationListResponse>('/admin/teacher-applications', {
+        query: params,
+      }),
+
+    approveTeacherApplication: (id: string) =>
+      req<ApproveTeacherApplicationResponse>(
+        `/admin/teacher-applications/${encodeURIComponent(id)}/approve`,
+        { method: 'POST' }
+      ),
+
+    rejectTeacherApplication: (id: string, payload: RejectReasonPayload) =>
+      req<TeacherApplication>(
+        `/admin/teacher-applications/${encodeURIComponent(id)}/reject`,
+        {
+          method: 'POST',
+          body: payload,
+        }
+      ),
+
+    getAssignments: (params?: {
+      page?: number;
+      limit?: number;
+      status?: AssignmentStatus;
+    }) =>
+      req<AdminAssignmentListResponse>('/admin/assignments', {
+        query: params,
+      }),
+
+    getAssignmentById: (id: string) =>
+      req<AdminAssignment>(`/admin/assignments/${encodeURIComponent(id)}`),
+
+    verifyAssignment: (id: string) =>
+      req<VerifyAssignmentResponse>(
+        `/admin/assignments/${encodeURIComponent(id)}/verify`,
+        { method: 'POST' }
+      ),
+
+    rejectAssignment: (id: string, payload: RejectReasonPayload) =>
+      req<AdminAssignment>(
+        `/admin/assignments/${encodeURIComponent(id)}/reject`,
+        {
+          method: 'POST',
+          body: payload,
+        }
+      ),
+
+    getNotifications: (params?: {
+      unread?: boolean;
+      limit?: number;
+      cursor?: string;
+    }) =>
+      req<NotificationListResponse>('/notifications', {
+        query: params,
+      }),
+
+    getUnreadNotificationCount: () =>
+      req<UnreadCountResponse>('/notifications/unread-count'),
+
+    markNotificationRead: (id: string) =>
+      req<NotificationItem>(`/notifications/${encodeURIComponent(id)}/read`, {
+        method: 'PATCH',
+        body: { readAt: new Date().toISOString() },
+      }),
+
+    markAllNotificationsRead: () =>
+      req<MarkAllReadResponse>('/notifications/mark-all-read', {
+        method: 'POST',
+      }),
+
+    deleteNotification: (id: string) =>
+      req<DeleteNotificationResponse>(`/notifications/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      }),
+
+    getContentLessons: (params?: { subject?: SubjectCode; level?: LearningLevel }) =>
+      req<AdminContentLessonListResponse>('/admin/content/lessons', {
+        query: params,
+      }),
+
+    createContentLesson: (payload: CreateContentLessonPayload) =>
+      req<AdminContentLessonDetail>('/admin/content/lessons', {
+        method: 'POST',
+        body: payload,
+      }),
+
+    reorderContentLessons: (payload: ReorderLessonsPayload) =>
+      req<AdminContentLessonListResponse>('/admin/content/lessons/reorder', {
+        method: 'POST',
+        body: payload,
+      }),
+
+    getContentLessonById: (id: string) =>
+      req<AdminContentLessonDetail>(`/admin/content/lessons/${encodeURIComponent(id)}`),
+
+    getLessonDeletePreview: (id: string) =>
+      req<DeleteContentLessonPreview>(
+        `/admin/content/lessons/${encodeURIComponent(id)}/delete-preview`
+      ),
+
+    deleteContentLesson: (id: string, payload: DeleteContentLessonPayload) =>
+      req<DeleteContentLessonResult>(
+        `/admin/content/lessons/${encodeURIComponent(id)}`,
+        {
+          method: 'DELETE',
+          body: payload,
+        }
+      ),
+
+    updateContentLesson: (id: string, payload: UpdateContentLessonPayload) =>
+      req<AdminContentLessonDetail>(`/admin/content/lessons/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+
+    archiveContentLesson: (id: string) =>
+      req<AdminContentLessonDetail>(`/admin/content/lessons/${encodeURIComponent(id)}/archive`, {
+        method: 'POST',
+      }),
+
+    restoreContentLesson: (id: string) =>
+      req<AdminContentLessonDetail>(`/admin/content/lessons/${encodeURIComponent(id)}/restore`, {
+        method: 'POST',
+      }),
+
+    reorderLessonActivities: (lessonId: string, payload: ReorderActivitiesPayload) =>
+      req<AdminContentLessonDetail>(`/admin/content/lessons/${encodeURIComponent(lessonId)}/reorder`, {
+        method: 'POST',
+        body: payload,
+      }),
+
+    createLessonActivity: (lessonId: string, payload: CreateContentActivityPayload) =>
+      req<ContentActivity>(`/admin/content/lessons/${encodeURIComponent(lessonId)}/activities`, {
+        method: 'POST',
+        body: payload,
+      }),
+
+    updateContentActivity: (id: string, payload: UpdateContentActivityPayload) =>
+      req<ContentActivity>(`/admin/content/activities/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: payload,
+      }),
+
+    archiveContentActivity: (id: string) =>
+      req<ContentActivity>(`/admin/content/activities/${encodeURIComponent(id)}/archive`, {
+        method: 'POST',
+      }),
+
+    restoreContentActivity: (id: string) =>
+      req<ContentActivity>(`/admin/content/activities/${encodeURIComponent(id)}/restore`, {
+        method: 'POST',
+      }),
+
+    getBookings: (params?: {
+      page?: number;
+      limit?: number;
+      status?: BookingStatus;
+      teacherId?: string;
+      fromDay?: string;
+      toDay?: string;
+    }) =>
+      req<AdminBookingListResponse>('/admin/bookings', {
+        query: params,
+      }),
+
+    getSessions: (params?: {
+      page?: number;
+      limit?: number;
+      teacherId?: string;
+      fromDay?: string;
+      toDay?: string;
+    }) =>
+      req<AdminSessionListResponse>('/admin/sessions', {
+        query: params,
+      }),
+  };
+}
+
+export function useAdminApi() {
+  const { getToken } = useAuth();
+  const router = useRouter();
+
+  const onUnauthorized = useCallback(() => {
+    router.replace('/admin/login');
+  }, [router]);
+
+  const onForbidden = useCallback(() => {
+    router.replace('/admin/permission-denied');
+  }, [router]);
+
+  return useMemo(
+    () =>
+      createAdminApi(() => getToken(), {
+        onUnauthorized,
+        onForbidden,
+      }),
+    [getToken, onUnauthorized, onForbidden]
+  );
+}

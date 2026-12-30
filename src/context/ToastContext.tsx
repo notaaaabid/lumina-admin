@@ -45,24 +45,28 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     switch (type) {
       case 'success':
         return {
-          bg: 'bg-[#58CC02] text-white border-b-4 border-[#46A302]',
-          icon: <CheckCircle2 className="w-5 h-5 text-white shrink-0" />,
+          bg: 'bg-surface text-ink border-border-subtle',
+          iconWrap: 'bg-success-light text-success-text border border-success-border',
+          icon: <CheckCircle2 className="w-4 h-4 shrink-0" />,
         };
       case 'error':
         return {
-          bg: 'bg-[#FF4B4B] text-white border-b-4 border-[#D93333]',
-          icon: <AlertCircle className="w-5 h-5 text-white shrink-0" />,
+          bg: 'bg-surface text-ink border-danger-border',
+          iconWrap: 'bg-danger-light text-danger-text border border-danger-border',
+          icon: <AlertCircle className="w-4 h-4 shrink-0" />,
         };
       case 'warning':
         return {
-          bg: 'bg-[#FF9600] text-white border-b-4 border-[#D97F00]',
-          icon: <AlertTriangle className="w-5 h-5 text-white shrink-0" />,
+          bg: 'bg-surface text-ink border-warning-border',
+          iconWrap: 'bg-warning-light text-warning-text border border-warning-border',
+          icon: <AlertTriangle className="w-4 h-4 shrink-0" />,
         };
       case 'info':
       default:
         return {
-          bg: 'bg-[#1CB0F6] text-white border-b-4 border-[#1899D6]',
-          icon: <Info className="w-5 h-5 text-white shrink-0" />,
+          bg: 'bg-surface text-ink border-border-subtle',
+          iconWrap: 'bg-accent text-ink border border-accent-border',
+          icon: <Info className="w-4 h-4 shrink-0" />,
         };
     }
   };
@@ -70,8 +74,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ toasts, showToast, removeToast }}>
       {children}
-      {/* Toast Render Container */}
-      <div 
+      <div
         aria-live="polite"
         className="fixed bottom-5 right-5 z-50 flex flex-col gap-3 max-w-md w-full px-4 pointer-events-none"
       >
@@ -80,18 +83,20 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           return (
             <div
               key={toast.id}
-              className={`pointer-events-auto flex items-start gap-3 p-4 rounded-2xl shadow-xl transition-all duration-300 animate-in fade-in slide-in-from-bottom-5 ${style.bg}`}
+              className={`pointer-events-auto flex items-start gap-3 p-4 rounded-[20px] border shadow-[var(--shadow-elevated)] transition-opacity duration-200 ${style.bg}`}
             >
-              <div className="mt-0.5">{style.icon}</div>
-              <div className="flex-1 min-w-0">
-                <h4 className="font-bold text-sm tracking-wide">{toast.title}</h4>
+              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${style.iconWrap}`}>
+                {style.icon}
+              </div>
+              <div className="flex-1 min-w-0 pt-0.5">
+                <h4 className="font-medium text-sm leading-snug text-ink">{toast.title}</h4>
                 {toast.message && (
-                  <p className="text-xs text-white/90 mt-0.5 leading-relaxed">{toast.message}</p>
+                  <p className="text-xs text-text-muted mt-0.5 leading-relaxed font-normal">{toast.message}</p>
                 )}
               </div>
               <button
                 onClick={() => removeToast(toast.id)}
-                className="text-white/80 hover:text-white p-1 rounded-lg transition-colors"
+                className="text-text-muted hover:text-ink p-1.5 rounded-full hover:bg-surface-subtle transition-colors cursor-pointer"
                 aria-label="Close notification"
               >
                 <X className="w-4 h-4" />

@@ -27,30 +27,28 @@ export function UserAvatar({
   const sizeStyles = {
     sm: {
       container: 'w-8 h-8 text-xs',
-      indicator: 'w-2.5 h-2.5 bottom-0 right-0 border-2',
+      indicator: 'w-2 h-2 bottom-0 right-0 border',
     },
     md: {
       container: 'w-10 h-10 text-sm',
-      indicator: 'w-3 h-3 bottom-0 right-0 border-2',
+      indicator: 'w-2.5 h-2.5 bottom-0 right-0 border-2',
     },
     lg: {
       container: 'w-14 h-14 text-base',
-      indicator: 'w-3.5 h-3.5 bottom-0.5 right-0.5 border-2',
+      indicator: 'w-3 h-3 bottom-0.5 right-0.5 border-2',
     },
     xl: {
       container: 'w-20 h-20 text-xl',
-      indicator: 'w-4 h-4 bottom-1 right-1 border-3',
+      indicator: 'w-3.5 h-3.5 bottom-1 right-1 border-2',
     },
   }[size];
 
-  // Deterministic soft color based on name
   const colors = [
-    'bg-[#1CB0F6] text-white',
-    'bg-[#58CC02] text-white',
-    'bg-[#FF9600] text-white',
-    'bg-[#CE82FF] text-white',
-    'bg-[#00BFA6] text-white',
-    'bg-[#FFC800] text-slate-900',
+    'bg-surface-subtle text-ink',
+    'bg-neutral-light text-neutral-text',
+    'bg-success-light text-success-text',
+    'bg-warning-light text-warning-text',
+    'bg-accent-soft text-ink',
   ];
   const charSum = name.split('').reduce((acc, char) => acc + char.charCodeAt(0), 0);
   const colorClass = colors[charSum % colors.length];
@@ -58,8 +56,8 @@ export function UserAvatar({
   return (
     <div className="relative inline-block shrink-0">
       <div
-        className={`rounded-2xl overflow-hidden border-2 border-slate-200 font-extrabold flex items-center justify-center shadow-xs ${sizeStyles.container} ${
-          src ? 'bg-slate-100' : colorClass
+        className={`rounded-full overflow-hidden border border-border-subtle font-medium flex items-center justify-center ${sizeStyles.container} ${
+          src ? 'bg-surface-subtle' : colorClass
         }`}
       >
         {src ? (
@@ -79,8 +77,8 @@ export function UserAvatar({
 
       {showOnlineStatus && (
         <span
-          className={`absolute rounded-full border-white ${sizeStyles.indicator} ${
-            isOnline ? 'bg-[#58CC02]' : 'bg-slate-400'
+          className={`absolute rounded-full border-surface ${sizeStyles.indicator} ${
+            isOnline ? 'bg-success-dot' : 'bg-neutral-dot'
           }`}
           title={isOnline ? 'Online' : 'Offline'}
         />

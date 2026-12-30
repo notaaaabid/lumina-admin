@@ -1,62 +1,113 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import Link from 'next/link';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import {
-  GraduationCap,
-  Star,
-  Calendar,
-  Clock,
   Mail,
-  Phone,
-  Award,
-  CheckCircle2,
-  BookOpen,
-  MessageSquare,
   ShieldCheck,
-  Video,
-  ArrowLeft
+  ShieldOff,
+  Calendar
 } from 'lucide-react';
-import { AdminLayout } from '@/components/layout/AdminLayout';
+import { AdminLayout, useAdminCounts } from '@/components/layout/AdminLayout';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { UserAvatar } from '@/components/ui/UserAvatar';
+import { ConfirmationModal } from '@/components/ui/ConfirmationModal';
 import { LoadingSkeleton } from '@/components/ui/LoadingSkeleton';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { useToast } from '@/context/ToastContext';
-import { teachersService } from '@/lib/api/apiClient';
-import { Teacher } from '@/types';
-import { mockSessions } from '@/lib/mock-data/mockData';
+import { ApiError, useAdminApi } from '@/lib/api/apiClient';
+import { SUBJECT_LABELS, type AdminTeacher } from '@/types';
 
 export default function TeacherProfilePage() {
   const params = useParams();
   const router = useRouter();
+  const api = useAdminApi();
   const { showToast } = useToast();
+  const { refreshCounts } = useAdminCounts();
 
   const teacherId = params?.id as string;
-  const [teacher, setTeacher] = useState<Teacher | null>(null);
+  const [teacher, setTeacher] = useState<AdminTeacher | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [notFound, setNotFound] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+
+  const [isRevokeOpen, setIsRevokeOpen] = useState(false);
+  const [isRevoking, setIsRevoking] = useState(false);
+
+  const loadTeacher = useCallback(async () => {
+    if (!teacherId) return;
+    setIsLoading(true);
+    setNotFound(false);
+    setErrorMessage(null);
+    try {
+      const data = await api.getTeacherById(teacherId);
+      setTeacher(data);
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setNotFound(true);
+      } else {
+        setErrorMessage(
+          err instanceof ApiError ? err.message : 'Failed to load teacher profile.'
+        );
+      }
+    } finally {
+      setIsLoading(false);
+    }
+  }, [api, teacherId]);
 
   useEffect(() => {
-    async function load() {
-      setIsLoading(true);
+    if (!teacherId) return;
+    let cancelled = false;
+    (async () => {
       try {
-        const data = await teachersService.getById(teacherId);
-        if (!data) {
-          const all = await teachersService.getAll();
-          setTeacher(all[0] || null);
+        const data = await api.getTeacherById(teacherId);
+        if (cancelled) return;
+        setTeacher(data);
+        setNotFound(false);
+        setErrorMessage(null);
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof ApiError && err.status === 404) {
+          setNotFound(true);
         } else {
-          setTeacher(data);
+          setErrorMessage(
+            err instanceof ApiError ? err.message : 'Failed to load teacher profile.'
+          );
         }
-      } catch {
-        showToast({ type: 'error', title: 'Failed to load teacher profile' });
       } finally {
-        setIsLoading(false);
+        if (!cancelled) {
+          setIsLoading(false);
+        }
       }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [api, teacherId]);
+
+  const handleRevokeConfirm = async () => {
+    if (!teacher) return;
+    setIsRevoking(true);
+    try {
+      const res = await api.revokeTeacher(teacher.id);
+      showToast({
+        type: 'success',
+        title: 'Teacher Access Revoked',
+        message: `Role updated to ${res.role}; ${res.revokedSessionCount} session(s) revoked.`,
+      });
+      setIsRevokeOpen(false);
+      await Promise.all([loadTeacher(), refreshCounts()]);
+    } catch (err) {
+      showToast({
+        type: 'error',
+        title: 'Failed to revoke access',
+        message: err instanceof ApiError ? err.message : 'Please try again.',
+      });
+    } finally {
+      setIsRevoking(false);
     }
-    load();
-  }, [teacherId, showToast]);
+  };
 
   if (isLoading) {
     return (
@@ -66,12 +117,12 @@ export default function TeacherProfilePage() {
     );
   }
 
-  if (!teacher) {
+  if (notFound) {
     return (
       <AdminLayout>
         <EmptyState
           title="Teacher Not Found"
-          description="The requested faculty profile could not be located."
+          description="No teacher profile exists for the requested identifier."
           actionText="Back to Teachers"
           onAction={() => router.push('/admin/teachers')}
         />
@@ -79,141 +130,117 @@ export default function TeacherProfilePage() {
     );
   }
 
+  if (errorMessage || !teacher) {
+    return (
+      <AdminLayout>
+        <EmptyState
+          variant="error"
+          title="Could not load teacher profile"
+          description={errorMessage || 'An unexpected error occurred.'}
+          actionText="Retry"
+          onAction={() => void loadTeacher()}
+        />
+      </AdminLayout>
+    );
+  }
+
+  const teacherName = teacher.name || teacher.email;
+
   return (
     <AdminLayout>
-      <div className="space-y-6">
+      <div className="space-y-5">
         <Breadcrumbs
           items={[
             { label: 'Teachers', href: '/admin/teachers' },
-            { label: teacher.name },
+            { label: teacherName },
           ]}
         />
 
         {/* Hero Card */}
-        <div className="bg-white rounded-3xl border-2 border-slate-200 border-b-4 border-b-slate-200 p-6 sm:p-8 shadow-sm">
+        <div className="ref-card-lg p-6 sm:p-7">
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-6">
             <div className="flex items-center gap-5">
-              <UserAvatar name={teacher.name} src={teacher.avatar} size="xl" />
-              <div className="space-y-1">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-2xl sm:text-3xl font-black text-[#3C3C3C] tracking-tight">
-                    {teacher.name}
+              <UserAvatar name={teacherName} size="xl" />
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h1 className="text-2xl sm:text-3xl font-medium text-ink tracking-tight">
+                    {teacherName}
                   </h1>
                   <StatusBadge status={teacher.status} size="sm" />
                 </div>
-                <p className="text-sm font-bold text-[#1CB0F6]">
-                  {teacher.specialization}
+                <p className="text-sm font-medium text-text-muted">
+                  Role: {teacher.role}
                 </p>
-                <div className="flex items-center gap-4 text-xs text-slate-500 font-medium pt-1 flex-wrap">
-                  <span className="flex items-center gap-1">
-                    <Mail className="w-3.5 h-3.5 text-slate-400" /> {teacher.email}
+                <div className="flex items-center gap-4 text-xs text-text-muted font-normal pt-1 flex-wrap">
+                  <span className="flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5" strokeWidth={1.6} /> {teacher.email}
                   </span>
-                  <span className="flex items-center gap-1">
-                    <Phone className="w-3.5 h-3.5 text-slate-400" /> {teacher.phone}
-                  </span>
-                  <span className="flex items-center gap-1 text-slate-400">
-                    Joined {teacher.joinedDate}
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" strokeWidth={1.6} /> Provisioned {teacher.createdAt.split('T')[0]}
                   </span>
                 </div>
               </div>
             </div>
 
-            {/* Quick Metrics */}
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="bg-amber-50 border-2 border-amber-200 border-b-4 border-b-[#D9A300] px-4 py-3 rounded-2xl flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#FFC800] text-slate-900 flex items-center justify-center">
-                  <Star className="w-6 h-6 fill-current" />
-                </div>
-                <div>
-                  <div className="text-xl font-black text-amber-950">{teacher.rating} / 5.0</div>
-                  <div className="text-[11px] font-bold text-amber-700">Overall Rating</div>
-                </div>
-              </div>
-
-              <div className="bg-emerald-50 border-2 border-emerald-200 border-b-4 border-b-[#46A302] px-4 py-3 rounded-2xl flex items-center gap-3">
-                <div className="w-10 h-10 rounded-xl bg-[#58CC02] text-white flex items-center justify-center">
-                  <Video className="w-6 h-6" />
-                </div>
-                <div>
-                  <div className="text-xl font-black text-emerald-950">{teacher.totalSessions}</div>
-                  <div className="text-[11px] font-bold text-emerald-700">Sessions Completed</div>
-                </div>
-              </div>
-            </div>
+            {teacher.status === 'ACTIVE' && (
+              <button
+                onClick={() => setIsRevokeOpen(true)}
+                className="ref-btn-danger px-5 py-2.5 text-xs sm:text-sm flex items-center gap-2 w-max"
+              >
+                <ShieldOff className="w-4 h-4" strokeWidth={1.6} />
+                <span>Revoke Teacher Access</span>
+              </button>
+            )}
           </div>
         </div>
 
         {/* Details Grid */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          {/* Bio and Qualifications */}
-          <div className="lg:col-span-2 space-y-6">
-            <div className="bg-white rounded-3xl p-6 border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm space-y-4">
-              <h3 className="text-lg font-extrabold text-[#3C3C3C]">Professional Background</h3>
-              <p className="text-sm text-slate-600 font-medium leading-relaxed">
-                {teacher.bio}
-              </p>
-
-              <h4 className="text-xs font-extrabold uppercase text-slate-400 tracking-wider pt-2">
-                Verified Clinical & Educational Credentials
-              </h4>
-              <div className="space-y-2">
-                {teacher.qualifications.map((qual, i) => (
-                  <div key={i} className="flex items-center gap-2.5 p-3 rounded-xl bg-emerald-50/60 border border-emerald-200 text-xs font-bold text-emerald-900">
-                    <ShieldCheck className="w-4 h-4 text-[#58CC02] shrink-0" />
-                    <span>{qual}</span>
-                  </div>
-                ))}
-              </div>
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+          <div className="lg:col-span-2 ref-card p-6 space-y-4">
+            <h2 className="text-base font-medium text-ink">Qualifications &amp; Verification</h2>
+            <div className="p-4 rounded-[16px] bg-success-light border border-success-border text-xs font-medium text-success-text flex items-center gap-2.5">
+              <ShieldCheck className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+              <span>
+                {teacher.isVerified ? 'Verified Faculty Account' : 'Pending Verification'}
+              </span>
             </div>
 
-            {/* Recent Sessions */}
-            <div className="bg-white rounded-3xl p-6 border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm space-y-4">
-              <h3 className="text-lg font-extrabold text-[#3C3C3C]">Recent Instructional Session Logs</h3>
-              <div className="space-y-3">
-                {mockSessions.map((s) => (
-                  <div key={s.id} className="p-4 rounded-2xl border-2 border-slate-100 bg-slate-50 space-y-2">
-                    <div className="flex items-center justify-between">
-                      <span className="font-extrabold text-sm text-[#3C3C3C]">
-                        Session with {s.studentName} ({s.subject})
-                      </span>
-                      <span className="text-xs font-bold text-slate-400">{s.dateTime}</span>
-                    </div>
-                    <p className="text-xs text-slate-600 font-medium italic">&ldquo;{s.teacherFeedback}&rdquo;</p>
-                    <div className="text-[11px] font-bold text-[#1CB0F6]">Next Steps: {s.nextSteps}</div>
-                  </div>
-                ))}
-              </div>
+            <div className="ref-card-inner p-4 text-sm text-text-muted font-normal leading-relaxed">
+              {teacher.qualifications || 'No qualification notes recorded on this teacher profile.'}
             </div>
           </div>
 
-          {/* Sidebar: Availability & Subjects */}
-          <div className="space-y-6">
-            <div className="bg-white rounded-3xl p-6 border-2 border-slate-200 border-b-4 border-b-slate-200 shadow-sm space-y-4">
-              <div className="flex items-center gap-2">
-                <Clock className="w-5 h-5 text-[#1CB0F6]" />
-                <h3 className="text-base font-extrabold text-[#3C3C3C]">Session Availability</h3>
-              </div>
-              <p className="text-xs text-slate-600 font-semibold p-3 bg-sky-50 rounded-xl border border-sky-100">
-                {teacher.availability}
-              </p>
-
-              <h4 className="text-xs font-extrabold uppercase text-slate-400 tracking-wider pt-2">
-                Instructional Domains
-              </h4>
-              <div className="flex flex-wrap gap-1.5">
+          <div className="ref-card p-6 space-y-4">
+            <h2 className="text-base font-medium text-ink">Assigned Subjects</h2>
+            {teacher.subjects.length === 0 ? (
+              <p className="text-xs text-text-muted font-normal">No subjects assigned.</p>
+            ) : (
+              <div className="flex flex-wrap gap-2">
                 {teacher.subjects.map((sub) => (
                   <span
                     key={sub}
-                    className="text-xs font-bold px-3 py-1 rounded-full bg-slate-100 text-slate-800 border border-slate-200"
+                    className="text-xs font-medium px-3 py-1 rounded-full bg-surface-subtle text-ink border border-border-subtle"
                   >
-                    {sub}
+                    {SUBJECT_LABELS[sub] || sub}
                   </span>
                 ))}
               </div>
-            </div>
+            )}
           </div>
         </div>
       </div>
+
+      <ConfirmationModal
+        isOpen={isRevokeOpen}
+        onClose={() => setIsRevokeOpen(false)}
+        onConfirm={() => void handleRevokeConfirm()}
+        title="Revoke teacher access?"
+        message={`This will downgrade ${teacherName} to STUDENT, disable their teacher profile, and revoke all active sessions.`}
+        confirmText="Revoke Access"
+        cancelText="Cancel"
+        variant="danger"
+        isLoading={isRevoking}
+      />
     </AdminLayout>
   );
 }

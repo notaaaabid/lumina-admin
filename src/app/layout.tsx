@@ -1,12 +1,21 @@
 import type { Metadata } from 'next';
+import { ClerkProvider } from '@clerk/nextjs';
+import { Outfit } from 'next/font/google';
 import './globals.css';
-import { AuthProvider } from '@/context/AuthContext';
 import { ToastProvider } from '@/context/ToastContext';
 
+const outfit = Outfit({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-sans',
+  display: 'swap',
+  fallback: ['-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+});
+
 export const metadata: Metadata = {
-  title: 'AutiLearn Admin Dashboard | AI-Assisted Learning for ASD',
-  description: 'Central control panel for AutiLearn mobile platform. Manage students with autism spectrum disorder, verified teachers, AI pedagogical recommendations, and curriculum.',
-  keywords: ['Autism Spectrum Disorder', 'ASD Education', 'AutiLearn Admin', 'Special Education Dashboard', 'Pedagogical AI'],
+  title: 'Lumina Admin | Educational Control Center',
+  description: 'Calm, accessible administration portal for the Lumina learning platform. Manage students, teachers, teacher applications, and assignment verification.',
+  keywords: ['Lumina Admin', 'Inclusive Learning', 'Education Administration'],
 };
 
 export default function RootLayout({
@@ -15,17 +24,21 @@ export default function RootLayout({
   children: React.ReactNode;
 }) {
   return (
-    <html lang="en" className="h-full antialiased">
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
-      </head>
-      <body className="min-h-full flex flex-col bg-[#F7F7F7] text-[#3C3C3C] selection:bg-[#58CC02]/20 selection:text-[#46A302]">
-        <AuthProvider>
+    <ClerkProvider
+      signInUrl="/admin/login"
+      signInFallbackRedirectUrl="/admin/dashboard"
+      afterSignOutUrl="/admin/login"
+    >
+      <html lang="en" className={`h-full antialiased ${outfit.variable} ${outfit.className}`}>
+        <head>
+          <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1" />
+        </head>
+        <body className="min-h-full flex flex-col bg-canvas text-ink font-sans selection:bg-accent selection:text-ink">
           <ToastProvider>
             {children}
           </ToastProvider>
-        </AuthProvider>
-      </body>
-    </html>
+        </body>
+      </html>
+    </ClerkProvider>
   );
 }

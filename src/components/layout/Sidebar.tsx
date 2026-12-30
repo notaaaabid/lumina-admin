@@ -1,115 +1,99 @@
 'use client';
 
-import React, { useState } from 'react';
+import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-  LayoutDashboard,
+  LayoutGrid,
   Users,
   GraduationCap,
-  UserCheck,
-  BookOpen,
-  Layers,
-  Sparkles,
-  HelpCircle,
+  FileCheck2,
   ClipboardCheck,
+  BookOpen,
   Calendar,
-  Video,
-  BrainCircuit,
-  BarChart3,
+  Clock,
   Bell,
-  Smartphone,
   Settings,
-  ChevronLeft,
   ChevronRight,
-  ShieldCheck,
-  LogOut
+  Sparkles,
+  LogOut,
+  Building2
 } from 'lucide-react';
-import { useAuth } from '@/context/AuthContext';
+import { useClerk, useUser } from '@clerk/nextjs';
+import { UserAvatar } from '@/components/ui/UserAvatar';
 
 interface NavItem {
   label: string;
   href: string;
   icon: React.ElementType;
-  badge?: number | string;
-  badgeColor?: string;
+  count?: number;
 }
 
 interface NavGroup {
-  title: string;
+  title?: string;
   items: NavItem[];
 }
-
-const navigationGroups: NavGroup[] = [
-  {
-    title: 'Overview',
-    items: [
-      { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
-    ],
-  },
-  {
-    title: 'People',
-    items: [
-      { label: 'Students', href: '/admin/students', icon: Users },
-      { label: 'Teachers', href: '/admin/teachers', icon: GraduationCap },
-      { 
-        label: 'Teacher Applications', 
-        href: '/admin/teacher-applications', 
-        icon: UserCheck,
-        badge: 7,
-        badgeColor: 'bg-[#FF9600] text-white',
-      },
-    ],
-  },
-  {
-    title: 'Learning Content',
-    items: [
-      { label: 'Subjects', href: '/admin/subjects', icon: BookOpen },
-      { label: 'Topics', href: '/admin/topics', icon: Layers },
-      { label: 'Learning Activities', href: '/admin/activities', icon: Sparkles },
-      { label: 'Questions', href: '/admin/questions', icon: HelpCircle },
-      { label: 'Assessments', href: '/admin/assessments', icon: ClipboardCheck },
-    ],
-  },
-  {
-    title: 'Sessions',
-    items: [
-      { label: 'Bookings', href: '/admin/bookings', icon: Calendar },
-      { label: 'Sessions', href: '/admin/sessions', icon: Video },
-    ],
-  },
-  {
-    title: 'Intelligence',
-    items: [
-      { label: 'AI Recommendations', href: '/admin/ai-recommendations', icon: BrainCircuit },
-      { label: 'Reports', href: '/admin/reports', icon: BarChart3 },
-    ],
-  },
-  {
-    title: 'System',
-    items: [
-      { 
-        label: 'Notifications', 
-        href: '/admin/notifications', 
-        icon: Bell,
-        badge: 2,
-        badgeColor: 'bg-[#1CB0F6] text-white',
-      },
-      { label: 'App Settings', href: '/admin/app-settings', icon: Smartphone },
-      { label: 'Admin Settings', href: '/admin/settings', icon: Settings },
-    ],
-  },
-];
 
 interface SidebarProps {
   isMobileOpen?: boolean;
   onMobileClose?: () => void;
+  pendingApplicationsCount?: number;
+  submittedAssignmentsCount?: number;
+  unreadNotificationsCount?: number;
 }
 
-export function Sidebar({ isMobileOpen = false, onMobileClose }: SidebarProps) {
+export function Sidebar({
+  isMobileOpen = false,
+  onMobileClose,
+  pendingApplicationsCount = 0,
+  submittedAssignmentsCount = 0,
+  unreadNotificationsCount = 0,
+}: SidebarProps) {
   const pathname = usePathname();
-  const [isCollapsed, setIsCollapsed] = useState(false);
-  const { signOut } = useAuth();
+  const { signOut } = useClerk();
+  const { user } = useUser();
+
+  const navigationGroups: NavGroup[] = [
+    {
+      items: [
+        { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutGrid },
+      ],
+    },
+    {
+      title: 'People',
+      items: [
+        { label: 'Students', href: '/admin/students', icon: Users },
+        { label: 'Teachers', href: '/admin/teachers', icon: GraduationCap },
+        {
+          label: 'Applications',
+          href: '/admin/teacher-applications',
+          icon: FileCheck2,
+          count: pendingApplicationsCount > 0 ? pendingApplicationsCount : undefined,
+        },
+      ],
+    },
+    {
+      title: 'Workspace',
+      items: [
+        { label: 'Questions', href: '/admin/questions', icon: BookOpen },
+        { label: 'Bookings', href: '/admin/bookings', icon: Calendar },
+        { label: 'Sessions', href: '/admin/sessions', icon: Clock },
+        {
+          label: 'Assignments',
+          href: '/admin/assignments',
+          icon: ClipboardCheck,
+          count: submittedAssignmentsCount > 0 ? submittedAssignmentsCount : undefined,
+        },
+        {
+          label: 'Notifications',
+          href: '/admin/notifications',
+          icon: Bell,
+          count: unreadNotificationsCount > 0 ? unreadNotificationsCount : undefined,
+        },
+        { label: 'Settings', href: '/admin/settings', icon: Settings },
+      ],
+    },
+  ];
 
   const handleNavClick = () => {
     if (onMobileClose) {
@@ -117,149 +101,163 @@ export function Sidebar({ isMobileOpen = false, onMobileClose }: SidebarProps) {
     }
   };
 
+  const reviewQueueCount = pendingApplicationsCount + submittedAssignmentsCount;
+  const displayName =
+    user?.fullName ||
+    [user?.firstName, user?.lastName].filter(Boolean).join(' ') ||
+    user?.primaryEmailAddress?.emailAddress ||
+    'Administrator';
+
   return (
     <>
-      {/* Mobile Backdrop */}
       {isMobileOpen && (
         <div
           onClick={onMobileClose}
-          className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs z-40 lg:hidden transition-opacity"
+          className="fixed inset-0 bg-ink/25 backdrop-blur-xs z-40 lg:hidden transition-opacity"
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed top-0 bottom-0 left-0 z-40 bg-white border-r-2 border-slate-200 flex flex-col transition-all duration-300 ease-in-out ${
-          isCollapsed ? 'w-20' : 'w-72'
-        } ${
+        className={`fixed lg:sticky top-0 lg:top-3.5 left-0 z-40 h-screen lg:h-[calc(100vh-3.5rem)] w-64 bg-surface border-r lg:border border-border-subtle lg:rounded-[24px] shadow-[var(--shadow-card)] flex flex-col shrink-0 transition-transform duration-200 ease-in-out ${
           isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         }`}
       >
         {/* Brand Header */}
-        <div className="h-20 px-5 flex items-center justify-between border-b-2 border-slate-100 shrink-0">
+        <div className="h-16 px-4 flex items-center shrink-0">
           <Link
             href="/admin/dashboard"
             onClick={handleNavClick}
-            className="flex items-center gap-3 group overflow-hidden"
+            className="flex items-center gap-2.5 overflow-hidden"
           >
-            {/* Custom AutiLearn Brand Icon */}
-            <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#58CC02] to-[#46A302] border-b-4 border-[#357D01] flex items-center justify-center text-white shadow-md shrink-0 group-hover:scale-105 transition-transform">
-              <svg 
-                className="w-7 h-7" 
-                viewBox="0 0 24 24" 
-                fill="none" 
-                stroke="currentColor" 
-                strokeWidth="2.5" 
-                strokeLinecap="round" 
-                strokeLinejoin="round"
-              >
-                <path d="M12 2a5 5 0 0 1 5 5v3a5 5 0 0 1-10 0V7a5 5 0 0 1 5-5z" />
-                <path d="M19 11v2a7 7 0 0 1-14 0v-2" />
-                <line x1="12" y1="19" x2="12" y2="22" />
-                <line x1="8" y1="22" x2="16" y2="22" />
+            <span className="w-8 h-8 rounded-full bg-ink text-text-inverse flex items-center justify-center shrink-0">
+              <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M8 17V7h3v7.5h6V17H8Z" fill="currentColor" />
+                <circle cx="16.5" cy="8.5" r="2" fill="var(--color-accent)" />
               </svg>
-            </div>
+            </span>
 
-            {!isCollapsed && (
-              <div className="flex flex-col">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xl font-black text-[#3C3C3C] tracking-tight">
-                    Auti<span className="text-[#58CC02]">Learn</span>
-                  </span>
-                  <span className="w-2 h-2 rounded-full bg-[#1CB0F6] animate-pulse" />
-                </div>
-                <span className="text-[10px] uppercase font-extrabold tracking-widest text-slate-500">
-                  Control Center
-                </span>
-              </div>
-            )}
+            <span className="text-base font-semibold text-ink tracking-tight truncate">
+              Lumina Admin
+            </span>
           </Link>
+        </div>
 
-          {/* Desktop Collapse Button */}
-          <button
-            onClick={() => setIsCollapsed(!isCollapsed)}
-            className="hidden lg:flex w-7 h-7 rounded-lg border border-slate-200 text-slate-400 hover:text-slate-600 hover:bg-slate-100 items-center justify-center transition-colors cursor-pointer"
-            title={isCollapsed ? 'Expand Sidebar' : 'Collapse Sidebar'}
-          >
-            {isCollapsed ? <ChevronRight className="w-4 h-4" /> : <ChevronLeft className="w-4 h-4" />}
-          </button>
+        {/* Workspace Selector Context Card (matches reference top card) */}
+        <div className="px-3 pb-3">
+          <div className="flex items-center gap-2.5 p-2.5 rounded-2xl bg-surface-subtle border border-divider">
+            <div className="w-8 h-8 rounded-xl bg-surface border border-border-subtle flex items-center justify-center text-ink shrink-0">
+              <Building2 className="w-4 h-4" strokeWidth={1.6} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-medium text-ink truncate">Lumina Platform</p>
+              <p className="text-[11px] font-normal text-text-muted truncate">Admin workspace</p>
+            </div>
+          </div>
         </div>
 
         {/* Scrollable Navigation Groups */}
-        <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
-          {navigationGroups.map((group) => (
-            <div key={group.title} className="space-y-1">
-              {!isCollapsed && (
-                <h4 className="px-3 text-[11px] font-extrabold uppercase tracking-wider text-slate-500 mb-2">
+        <nav aria-label="Primary navigation" className="flex-1 overflow-y-auto px-3 py-1 space-y-5">
+          {navigationGroups.map((group, groupIdx) => (
+            <div key={group.title || groupIdx} className="space-y-1">
+              {group.title && (
+                <h4 className="px-3 text-[11px] font-normal text-text-muted mb-1.5">
                   {group.title}
                 </h4>
               )}
 
               {group.items.map((item) => {
                 const Icon = item.icon;
-                const isActive = pathname === item.href || (item.href !== '/admin/dashboard' && pathname.startsWith(item.href));
+                const isActive =
+                  pathname === item.href ||
+                  (item.href !== '/admin/dashboard' && pathname.startsWith(item.href));
 
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={handleNavClick}
-                    title={isCollapsed ? item.label : undefined}
-                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl font-bold text-sm transition-all duration-150 relative group ${
+                    className={`flex items-center gap-3 px-3.5 py-2.5 rounded-full text-sm transition-colors duration-150 relative ${
                       isActive
-                        ? 'bg-[#58CC02]/10 text-[#46A302] border-2 border-[#58CC02]/30 shadow-xs'
-                        : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
+                        ? 'bg-ink text-text-inverse font-medium'
+                        : 'text-text-muted hover:text-ink hover:bg-surface-subtle font-normal'
                     }`}
                   >
-                    <div
-                      className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                        isActive
-                          ? 'bg-[#58CC02] text-white shadow-xs'
-                          : 'text-slate-500 group-hover:text-slate-800'
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        isActive ? 'text-text-inverse' : 'text-text-muted'
                       }`}
-                    >
-                      <Icon className="w-4 h-4" />
-                    </div>
+                      strokeWidth={1.75}
+                    />
 
-                    {!isCollapsed && (
-                      <span className="flex-1 truncate tracking-tight">{item.label}</span>
-                    )}
+                    <span className="flex-1 truncate">{item.label}</span>
 
-                    {!isCollapsed && item.badge !== undefined && (
+                    {item.count !== undefined && (
                       <span
-                        className={`text-[11px] font-extrabold px-2 py-0.5 rounded-full shrink-0 shadow-xs ${
-                          item.badgeColor || 'bg-slate-200 text-slate-700'
+                        className={`text-xs font-normal tabular-nums shrink-0 ${
+                          isActive ? 'text-text-inverse/80' : 'text-text-muted'
                         }`}
                       >
-                        {item.badge}
+                        {item.count}
                       </span>
-                    )}
-
-                    {isCollapsed && item.badge !== undefined && (
-                      <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#FF9600]" />
                     )}
                   </Link>
                 );
               })}
             </div>
           ))}
+        </nav>
+
+        {/* Bottom Accent Card (matches reference citron bottom card) */}
+        <div className="px-3 pt-2 pb-2">
+          <div className="rounded-[18px] bg-accent border border-accent-border p-3 space-y-2.5">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-full bg-ink text-text-inverse flex items-center justify-center shrink-0">
+                <Sparkles className="w-4 h-4" strokeWidth={1.75} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink truncate">Review Queue</p>
+                <p className="text-[11px] font-normal text-ink/80 truncate">
+                  Live backend sync
+                </p>
+              </div>
+            </div>
+            <Link
+              href={submittedAssignmentsCount > 0 ? '/admin/assignments' : '/admin/teacher-applications'}
+              onClick={handleNavClick}
+              className="flex items-center justify-between px-3 py-1.5 rounded-full bg-surface text-ink text-xs font-medium hover:bg-surface-subtle transition-colors"
+            >
+              <span>
+                {reviewQueueCount > 0
+                  ? `${reviewQueueCount} need your review`
+                  : 'All queues clear'}
+              </span>
+              <ChevronRight className="w-3.5 h-3.5" />
+            </Link>
+          </div>
         </div>
 
-        {/* Footer Admin Status & Logout */}
-        <div className="p-3 border-t-2 border-slate-100 bg-slate-50 shrink-0">
-          <div className={`flex items-center ${isCollapsed ? 'justify-center' : 'justify-between'} gap-2`}>
-            {!isCollapsed && (
-              <div className="flex items-center gap-2 text-xs font-bold text-slate-500">
-                <ShieldCheck className="w-4 h-4 text-[#58CC02]" />
-                <span className="truncate">Admin v2.4 (HIPAA/FERPA)</span>
-              </div>
-            )}
-            <button
-              onClick={() => signOut()}
-              title="Sign Out"
-              className="p-2 text-slate-400 hover:text-[#FF4B4B] hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
+        {/* Footer User Row */}
+        <div className="p-3 border-t border-divider shrink-0">
+          <div className="flex items-center justify-between gap-2">
+            <Link
+              href="/admin/settings"
+              onClick={handleNavClick}
+              className="flex items-center gap-2.5 min-w-0 flex-1 rounded-full hover:bg-surface-subtle p-1 transition-colors"
             >
-              <LogOut className="w-4 h-4" />
+              <UserAvatar name={displayName} src={user?.imageUrl} size="sm" />
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-ink truncate">{displayName}</p>
+                <p className="text-[11px] font-normal text-text-muted truncate">Administrator</p>
+              </div>
+            </Link>
+            <button
+              onClick={() => void signOut({ redirectUrl: '/admin/login' })}
+              title="Sign Out"
+              aria-label="Sign Out"
+              className="p-2 text-text-muted hover:text-danger-text hover:bg-danger-light rounded-full transition-colors cursor-pointer shrink-0"
+            >
+              <LogOut className="w-4 h-4" strokeWidth={1.75} />
             </button>
           </div>
         </div>

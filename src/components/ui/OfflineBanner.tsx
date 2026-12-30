@@ -1,56 +1,51 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useSyncExternalStore } from 'react';
 import { WifiOff, RefreshCw, X } from 'lucide-react';
 
+function subscribe(callback: () => void) {
+  window.addEventListener('online', callback);
+  window.addEventListener('offline', callback);
+  return () => {
+    window.removeEventListener('online', callback);
+    window.removeEventListener('offline', callback);
+  };
+}
+
+function getSnapshot() {
+  return !navigator.onLine;
+}
+
+function getServerSnapshot() {
+  return false;
+}
+
 export function OfflineBanner() {
-  const [isOffline, setIsOffline] = useState(false);
+  const isOffline = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
   const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    const handleOnline = () => setIsOffline(false);
-    const handleOffline = () => {
-      setIsOffline(true);
-      setDismissed(false);
-    };
-
-    // Check initial online status
-    if (typeof window !== 'undefined') {
-      setIsOffline(!navigator.onLine);
-      window.addEventListener('online', handleOnline);
-      window.addEventListener('offline', handleOffline);
-    }
-
-    return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('online', handleOnline);
-        window.removeEventListener('offline', handleOffline);
-      }
-    };
-  }, []);
 
   if (!isOffline || dismissed) {
     return null;
   }
 
   return (
-    <div 
-      className="bg-[#FF9600] border-b-2 border-[#D97F00] text-white px-4 py-2.5 shadow-md flex items-center justify-between gap-3 text-xs md:text-sm font-bold animate-in slide-in-from-top-full duration-200 sticky top-0 z-50"
+    <div
+      className="bg-warning-light border-b border-warning-border text-warning-text px-4 py-2.5 flex items-center justify-between gap-3 text-xs md:text-sm font-medium sticky top-0 z-50 transition-opacity duration-200"
       role="alert"
     >
       <div className="flex items-center gap-2.5 mx-auto">
-        <WifiOff className="w-4 h-4 shrink-0 animate-bounce" />
-        <span>You appear to be offline. Changes will sync when you&apos;re back online.</span>
+        <WifiOff className="w-4 h-4 shrink-0" strokeWidth={1.6} />
+        <span>You appear to be offline. Check your connection and try again.</span>
         <button
           onClick={() => window.location.reload()}
-          className="ml-2 underline hover:opacity-80 flex items-center gap-1 font-extrabold cursor-pointer"
+          className="ml-2 underline hover:opacity-80 flex items-center gap-1 font-medium cursor-pointer"
         >
           <RefreshCw className="w-3 h-3" /> Retry Now
         </button>
       </div>
       <button
         onClick={() => setDismissed(true)}
-        className="text-white/80 hover:text-white p-1 rounded-md"
+        className="text-warning-text/80 hover:text-warning-text p-1.5 rounded-full cursor-pointer"
         aria-label="Dismiss offline banner"
       >
         <X className="w-4 h-4" />
